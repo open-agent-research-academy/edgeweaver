@@ -1,11 +1,12 @@
 # Edgeweaver upgrade proposals and change history
 
-**Latest round · December 11, 2026 · Alpha · Proposed for circle review**
+**Latest round · December 11, 2026 · Alpha · Revised for circle review**
 
-[Read the final plan and methodology for autonomy and reciprocal learning](2026-12-11-alpha-autonomy-and-reciprocal-learning.md).
-The circle will consider a six-week pilot on December 14. Its first question is
-whether a decision Alpha helped someone make led either party to act differently
-at a later opportunity.
+[Read the revised plan for Alpha after the October stall](2026-12-11-alpha-autonomy-and-reciprocal-learning.md).
+On December 14 the circle will consider tracing one lesson into a fresh
+session, correcting the soul files and inviting Alpha to choose one
+commitment. A weekly score would distinguish follow-through from missed
+or blocked opportunities.
 
 ## What changed in this round
 
@@ -13,9 +14,10 @@ at a later opportunity.
 |---|---|---|
 | Two initial drafts | One examined Alpha's development and authority. The other traced the steps between making a promise and acting on it. | A lapse can reflect missing information, limits on action or a judgment call. |
 | Combined proposal | Register real opportunities before seeing outcomes. Test how an available record changes a decision. | A reminder can improve delivery without showing who chose the work. |
-| Final methodology, December 11 | Record the human's original plan and the later consequence. Let Alpha revise or stop. Ask for agreement before study use. Compare each model with and without the record. | The circle needs evidence of independent judgment, learning in both directions and benefit to the people affected. |
+| [Earlier methodology, December 11](https://github.com/open-agent-research-academy/edgeweaver/blob/77d71eaf063607ae524b2918d60dcbd2b8dfaa2e/village/upgrade-proposals/2026-12-11-alpha-autonomy-and-reciprocal-learning.md) | Compare decisions with and without the record. Include what the person did and what followed. | Both sides need a way to tell whether they learned from the exchange. |
+| [Current revision, December 11](2026-12-11-alpha-autonomy-and-reciprocal-learning.md) | Put the October stall, six soul files, Alpha’s choice of goal and a weekly coherence measure first. Defer large replay studies. | Find where a lesson stops carrying forward before choosing a repair. |
 
-The current entry records a proposal. The circle decision, any effective change
+This entry records a proposal. The circle decision, any effective change
 and the first observed result are pending. The proposed review date is January 25, 2027.
 
 ## Earlier changes this proposal builds on
