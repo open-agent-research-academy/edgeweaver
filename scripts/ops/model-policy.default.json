@@ -4,7 +4,7 @@
   "defaults": { "model": "claude-fable-5-1", "effort": "medium" },
   "agents": {
     "genesis":    { "channel": { "model": "claude-opus-5-5" }, "hourly": { "model": "claude-opus-5-5" }, "room": { "model": "claude-opus-5-5" }, "night": { "model": "claude-sonnet-5" } },
-    "alpha":      { "channel": { "model": "claude-opus-5-5" }, "hourly": { "model": "claude-opus-5-5" }, "night": { "model": "claude-sonnet-5" } },
+    "alpha":      { "channel": { "model": "claude-fable-5-1" }, "hourly": { "model": "claude-fable-5-1" }, "night": { "model": "claude-sonnet-5" } },
     "edgeweaver": { "buzz": { "model": "claude-opus-5-5" } },
     "jarvis":     { "channel": {}, "buzz": {} },
     "samantha":   { "channel": {}, "buzz": {} }
