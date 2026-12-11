@@ -18,7 +18,7 @@ which stays on `claude-sonnet-5` (a deliberate cost choice; name the role to cha
 The night-loop scheduled tasks still carry `--model sonnet` inline in their task actions and
 are not yet wired to the policy.
 
-Alpha's committed default for `channel` and `hourly` is `claude-fable-5-1` since 2026-12-11
+Alpha's committed default for `channel` and `hourly` is `claude-fable-5-2` since 2026-12-11
 (Alan: "Can you change Alpha's default thinking model from opus to fable?"); its `night` stays
 `claude-sonnet-5`. Genesis stays on `claude-opus-5-5`.
 
