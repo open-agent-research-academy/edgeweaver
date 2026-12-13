@@ -24,7 +24,9 @@ One command starts the renderer and the conversation server and opens the page:
 .\scripts\test-mode\face\talk.ps1
 ```
 
-Press Start in Chrome and talk; headphones keep it from hearing itself. `talk.ps1 -Stop` stops
+Press **Start conversation** in Chrome or Edge, allow the microphone, and talk; headphones keep
+it from hearing itself (wired ones: Bluetooth adds its own delay to the sound). **Play a test
+line** speaks the crew's test sentence with one click and no microphone. `talk.ps1 -Stop` stops
 both. By default the mind is Genesis's soul files, loaded read-only, and the session is told
 plainly what this is: a machinery test, a stand-in face, a placeholder voice, and no memory
 (nothing is read from or written to OB1). `talk.ps1 -Testweaver` uses the throwaway test persona.
@@ -52,8 +54,37 @@ One-time setup on a new machine (about 17 GB of downloads and build):
 2. `git clone --depth 1 https://github.com/TMElyralab/MuseTalk` into the runtime folder, and
    fetch its weights into `MuseTalk\models\` (musetalkV15, sd-vae, whisper, dwpose,
    face-parse-bisent: about 4.5 GB, listed in MuseTalk's `download_weights.sh`).
-3. Put a 10 to 30 second clip of the figure, facing the camera, at
-   `avatars\<name>\source.mp4`, then `.\run-face.ps1 -Avatar <name> -Mode --prepare`.
+3. Put a 5 to 30 second clip of the figure at `avatars\<name>\source.mp4`: facing the camera,
+   **silent, mouth closed** (see below), then `.\run-face.ps1 -Avatar <name> -Mode --prepare`.
+   `talk.ps1 -Avatar <name>` picks which prepared face runs; the default is `standin-quiet`.
+
+## The base clip must be silent (found the hard way, 2026-12-13)
+
+The model redraws only the lower face. On a clip of the figure TALKING, the head, jaw and brows
+keep moving to the old dialogue, the box the mouth is drawn in stretches with the old jaw, and the
+old mouth shape leaks into the new one: with no speech at all the lips still mumbled. Alan's
+verdict on that first version was "Looks off".
+
+Every one of the film's 51 local shots is dialogue; the longest stretch anywhere with the mouth
+shut is under two seconds, at the end of a line. So `standin-quiet` is built from 1.2 s of one
+such tail (`open-01`, frames 232 to 259), slowed four times by blending neighbouring frames
+(`quiet_base.py`; the head moves well under a pixel a frame there) into a 4.5 s clip that
+loops back and forth as 9 s. Prepared with `--box-smooth 4`, because the landmark model answers
+in two-pixel steps and on a nearly still head the mouth box would shiver.
+Its limits: he never blinks and his head barely moves. A purpose-made silent clip (10 s or
+more, blinking, small natural movement) is the real fix, and making one is Alan's call: the
+film's local render is paused on his word.
+
+## Only what the speech moved is pasted
+
+The model draws the face at 256 px, so what comes back is softer and a little greyer than the
+footage: pasted whole, it reads as a blurred patch below the nose. `Avatar.composite` therefore
+compares each drawn face with the model's own drawing of the same frame for silence, and
+pastes only what the audio changed: the lips' zone as a whole, cheeks and jaw only where they
+moved. A broad colour correction takes out the model's cast, and the footage's fine detail
+(stubble, grain) is laid back over redrawn skin that has not moved much. An idle face is the
+footage untouched, and each sentence fades in and out of it over four frames.
+`EW_FACE_MATTE=off` in the container's environment turns this off.
 
 ## Measured on a laptop RTX 3080 (8 GB), 2026-12-13
 
@@ -70,10 +101,32 @@ One-time setup on a new machine (about 17 GB of downloads and build):
 - First word about 2.5 to 3 s after the speaker stops: mind 1.3 to 1.9 s, voice 0.3 to 1.2 s,
   face 0.6 to 0.9 s (it starts with a head start so one slow batch cannot open a gap in the sound).
 
+## If the renderer has to move to a bigger GPU (plan, not done)
+
+Asked for by Alan on 2026-12-13, with the laptop preferred. Nothing measured so far needs it: the
+laptop clears real time. What a 24 GB desktop card would buy is headroom (no throttling, no
+napping GPU, full-face decoding) and room for a sharper mouth (a face-restoration pass, or a
+heavier model). It would not fix a talking base clip or the 256 px softness by itself.
+
+Move only the renderer; the conversation server, keys, soul files, prompt and browser stay here.
+
+1. On the desktop: `docker build -t ew-face scripts/test-mode/face` (a 12 GB build, or
+   `docker save ew-face | ssh <desktop> docker load` to copy this machine's image), then check
+   the GPU reaches containers: `docker run --rm --gpus all ew-face nvidia-smi`.
+2. Copy the runtime folder's `MuseTalk\` and `avatars\` there (about 4.3 GB) and pull this repo.
+3. There: `.\scripts\test-mode\face\run-face.ps1`, then `-Mode --bench,180` for its real speed.
+4. Here: `ssh -N -L 8791:127.0.0.1:8791 <desktop>`, then the conversation server alone
+   (`node scripts/test-mode/face-live-server.mjs --soul ../edgeweaver-soul --name Genesis`).
+   Both it and the page already look for the renderer at `127.0.0.1:8791`, so no code changes,
+   the service stays on loopback at both ends, and the page stays on localhost (the microphone
+   needs that). The frames cross the network as JPEG, about 17 Mbit/s.
+5. One `/selftest` take, then decide what to spend the headroom on.
+
 ## Not yet tried
 
 The page's Start button with a real microphone (the live path was driven with a synthesized
-crew voice fed in where the microphone goes), and the lip-sync judged by eye in motion.
+crew voice fed in where the microphone goes). Motion is judged by Alan's eye, not by the
+executing agent, who can only look at stills and timings.
 
 ## Rules this harness keeps
 

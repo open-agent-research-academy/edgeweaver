@@ -36,6 +36,19 @@ JPEG_Q = 88
 B_FIRST, B_REST = 4, 8  # frames per GPU batch: small first batch to start speaking sooner
 FLAG_SPEECH, FLAG_REPLACE = 1, 2
 WARM_REAL_S = 10.0    # start-up: seconds of realistic rendering before the service reports ready
+# Change matte (see Avatar.composite), "mouth_lo,mouth_hi,skin_lo,skin_hi,grow", differences on a 0..255 scale.
+# The mouth zone is pasted as a whole, by how far the mouth is from the silent face (mouth_lo..mouth_hi), so open
+# lips are never half-blended with the footage's closed ones. Cheeks and jaw are pasted only where they themselves
+# moved (skin_lo..skin_hi), grown by `grow` pixels of the model's 256 px face. "off" disables the matte.
+MATTE = None if os.environ.get("EW_FACE_MATTE", "") == "off" else tuple(float(v) for v in os.environ.get("EW_FACE_MATTE", "4,10,9,22,9").split(","))
+MATTE_K = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(MATTE[4]) | 1,) * 2) if MATTE else None
+MOUTH_ZONE = tuple(float(v) for v in os.environ.get("EW_FACE_ZONE", "1.2,0.62").split(","))   # lips' zone: width x lip width, height x its width
+FADE_FRAMES = 4       # a sentence's mouth fades in and out of the footage over this many frames
+# Skin texture: the model's face is drawn at 256 px and comes back soft, without the footage's stubble and grain.
+# The footage's own fine detail (what a blur of TEX_SIGMA px removes) is laid back over the redrawn skin, easing
+# off where that spot moved (TEX_SKIN lo..hi on the same 0..255 difference scale; TEX_LIPS, stricter, inside the
+# lips' zone, so a mouth that is open or moving gets none of the closed lips' detail).
+TEX_SIGMA, TEX_GAIN, TEX_SKIN, TEX_LIPS = 3.0, float(os.environ.get("EW_FACE_TEX", "1.0")), (20.0, 60.0), (6.0, 18.0)
 WAKE_SPIN_S = 5.0     # longest the GPU is kept busy waiting for speech after a 'wake'
 SLACK_FRAMES = 7      # head start beyond the first batch: absorbs one slow batch without a gap in the sound
 ROW0 = 10             # first latent row decoded (0 = whole face). 10: mean pixel difference 1.6/255 from a
@@ -141,7 +154,7 @@ class Avatar:
         self.dir = adir
 
     # one-time preparation -------------------------------------------------
-    def prepare(self, eng, max_seconds=30.0, extra_margin=10):
+    def prepare(self, eng, max_seconds=30.0, extra_margin=10, box_smooth=0.0):
         from mmpose.apis import inference_topdown, init_model
         from mmpose.structures import merge_data_samples
         from musetalk.utils.face_parsing import FaceParsing
@@ -158,15 +171,31 @@ class Avatar:
         pose = init_model("./musetalk/utils/dwpose/rtmpose-l_8xb32-270e_coco-ubody-wholebody-384x288.py",
                           "./models/dwpose/dw-ll_ucoco_384.pth", device="cuda")
         fp = FaceParsing(left_cheek_width=90, right_cheek_width=90)
-        coords, crops, masks, lats = [], [], [], []
-        for i, frame in enumerate(frames):
+        coords, crops, masks, lats, boxes, lips = [], [], [], [], [], []
+        for frame in frames:
             res = merge_data_samples(inference_topdown(pose, frame))
             lm = res.pred_instances.keypoints[0][23:91].astype(np.int32)   # 68 face points
             half = lm[29]                                                  # nose bridge: top of the mouth half
             half_dist = int(lm[:, 1].max()) - int(half[1])
-            x1, y1 = int(lm[:, 0].min()), max(0, int(half[1]) - half_dist)
-            x2, y2 = int(lm[:, 0].max()), min(int(lm[:, 1].max()) + extra_margin, H)
+            boxes.append([int(lm[:, 0].min()), int(half[1]) - half_dist, int(lm[:, 0].max()), int(lm[:, 1].max()) + extra_margin])
+            lips.append([lm[48:68, 0].min(), lm[48:68, 1].min(), lm[48:68, 0].max(), lm[48:68, 1].max()])
+        lips = np.median(np.array(lips, dtype=np.float64), axis=0) if box_smooth > 0 else np.array(lips, dtype=np.float64)
+        boxes = np.array(boxes, dtype=np.float64)
+        if box_smooth > 0:
+            # The landmark model answers in steps of about two pixels, so on a nearly still head the
+            # face box hops between steps and the pasted mouth shivers. Smooth the boxes over time.
+            r = int(math.ceil(box_smooth * 3))
+            w = np.exp(-0.5 * (np.arange(-r, r + 1) / box_smooth) ** 2); w /= w.sum()
+            pad = np.pad(boxes, ((r, r), (0, 0)), mode="edge")
+            raw = boxes.copy()
+            boxes = np.stack([np.convolve(pad[:, c], w, mode="valid") for c in range(4)], axis=1)
+            log(f"  face boxes smoothed over time (sigma {box_smooth} frames): largest move {np.abs(boxes - raw).max():.1f} px")
+        mouths = []
+        for i, frame in enumerate(frames):
+            x1, y1, x2, y2 = (int(round(v)) for v in boxes[i])
+            y1, y2 = max(0, y1), min(y2, H)
             assert x2 > x1 and y2 > y1 and x1 >= 0, f"bad face box on frame {i}: {(x1, y1, x2, y2)}"
+            mouths.append(tuple(float(v) for v in (lips if lips.ndim == 1 else lips[i])))   # lip box, frame pixels
             coords.append((x1, y1, x2, y2))
             crop = cv2.resize(frame[y1:y2, x1:x2], (256, 256), interpolation=cv2.INTER_LANCZOS4)
             lats.append(eng.vae.get_latents_for_unet(crop))
@@ -180,25 +209,26 @@ class Avatar:
         torch.cuda.empty_cache()
 
         self.fps, self.n, self.W, self.H = fps, n, W, H
-        self.frames, self.coords, self.crops, self.masks = frames, coords, crops, masks
+        self.frames, self.coords, self.crops, self.masks, self.mouths = frames, coords, crops, masks, mouths
         self.lat = lat.to(eng.dev, eng.dtype)
-        self._derive()
 
-        # idle frames: the same clip with SILENCE as its audio (closed mouth), rendered once
+        # the model's own face for SILENCE on every base frame: what it draws when the audio asks for nothing
         ch = eng.chunks(np.zeros(int(math.ceil(n / fps * 16000)) + 1600, dtype=np.float32), fps)
-        idle = []
+        silent = []
         for j in range(0, n, B_REST):
             idx = list(range(j, min(j + B_REST, n)))
-            faces = eng.faces(self.lat[idx], ch[j:j + len(idx)])
-            idle += [self.encode(u, f) for u, f in zip(idx, faces)]
+            silent += list(eng.faces(self.lat[idx], ch[j:j + len(idx)]))
+        self.silent = [np.ascontiguousarray(f) for f in silent]
+        self._derive()
+        idle = [self.encode(u, f) for u, f in enumerate(self.silent)]      # idle frames, rendered once
         write_big(os.path.join(self.dir, "avatar.pkl"),
-                  pickle.dumps({"coords": coords, "crops": crops, "masks": masks, "idle": idle}, protocol=4))
+                  pickle.dumps({"coords": coords, "crops": crops, "masks": masks, "idle": idle, "silent": self.silent, "mouths": mouths}, protocol=4))
         buf = io.BytesIO()
         torch.save(lat.cpu(), buf)
         write_big(os.path.join(self.dir, "latents.pt"), buf.getvalue())
         with open(os.path.join(self.dir, "meta.json"), "w") as f:
             json.dump({"fps": fps, "n": n, "width": W, "height": H, "source": "source.mp4",
-                       "model": "MuseTalk 1.5", "face_px": [coords[0][2] - coords[0][0], coords[0][3] - coords[0][1]]}, f)
+                       "model": "MuseTalk 1.5", "box_smooth": box_smooth, "face_px": [coords[0][2] - coords[0][0], coords[0][3] - coords[0][1]]}, f)
         self.idle = idle
         log(f"prepare done: {n} frames, face box about {coords[0][2] - coords[0][0]}x{coords[0][3] - coords[0][1]} px, "
             f"idle JPEG avg {sum(map(len, idle)) // n // 1024} KB")
@@ -210,6 +240,7 @@ class Avatar:
         with open(os.path.join(self.dir, "avatar.pkl"), "rb") as f:
             d = pickle.load(f)
         self.fps, self.n, self.W, self.H = meta["fps"], meta["n"], meta["width"], meta["height"]
+        self.silent, self.mouths = d.get("silent"), d.get("mouths")
         self.frames, _ = read_video(os.path.join(self.dir, meta["source"]), self.n)
         assert len(self.frames) == self.n, "source.mp4 changed since preparation; run --prepare again"
         self.coords, self.crops, self.masks, self.idle = d["coords"], d["crops"], d["masks"], d["idle"]
@@ -224,14 +255,42 @@ class Avatar:
             cx0, cy0, cx1, cy1 = max(xs, 0), max(ys, 0), min(xe, self.W), min(ye, self.H)
             self.clip.append((cx0, cy0, cx1, cy1))
             self.maskf.append((m[cy0 - ys:cy1 - ys, cx0 - xs:cx1 - xs].astype(np.float32) / 255.0)[:, :, None])
+        # Change matte (see composite): per base frame, the blurred silent face and a broad colour correction.
+        self.sblur = self.resid = self.core = self.tex = None
+        if MATTE and getattr(self, "silent", None) is not None and getattr(self, "mouths", None):
+            self.sblur, self.resid, self.core, self.tex = [], [], [], []
+            for (x1, y1, x2, y2), frame, sf, (lx1, ly1, lx2, ly2) in zip(self.coords, self.frames, self.silent, self.mouths):
+                h = sf.shape[0]
+                # the lips' zone as an ellipse in the model's 256x256 face: the lip corners, and room below for an open mouth
+                sx, sy = 256.0 / (x2 - x1), 256.0 / (y2 - y1)
+                rx = MOUTH_ZONE[0] * (lx2 - lx1) / 2 * sx + 4
+                ry = MOUTH_ZONE[1] * (rx / sx) * sy
+                mx, my = ((lx1 + lx2) / 2 - x1) * sx, ((ly1 + ly2) / 2 - y1) * sy + 0.2 * ry
+                top = y1 + int(round((256 - h) / 256.0 * (y2 - y1)))
+                skin = frame[top:y2, x1:x2].astype(np.float32)
+                self.tex.append((skin - cv2.GaussianBlur(skin, (0, 0), TEX_SIGMA)) * TEX_GAIN)
+                orig = cv2.resize(frame[y1:y2, x1:x2], (256, 256), interpolation=cv2.INTER_AREA)[256 - h:].astype(np.float32)
+                g = sf.astype(np.float32)
+                self.sblur.append(cv2.GaussianBlur(g, (0, 0), 3))
+                self.resid.append(cv2.GaussianBlur(orig - g, (0, 0), 8))
+                yy, xx = np.mgrid[256 - h:256, 0:256].astype(np.float32)
+                inside = (((xx - mx) / rx) ** 2 + ((yy - my) / ry) ** 2 <= 1.0).astype(np.float32)
+                self.core.append(cv2.GaussianBlur(inside, (0, 0), 6))
 
     def u(self, k):
         """stream frame k -> base clip frame (ping-pong loop)."""
         i = k % (2 * self.n)
         return i if i < self.n else 2 * self.n - 1 - i
 
-    def composite(self, u, face):
-        """paste a generated 256x256 mouth-half face back onto base frame u (soft jaw mask)."""
+    def composite(self, u, face, fade=1.0):
+        """paste a generated 256x256 mouth-half face back onto base frame u (soft jaw mask).
+
+        Change matte: the model redraws the whole lower face softer and a little greyer than the
+        footage, which shows as a blurred patch below the nose. So only what the AUDIO moved is
+        pasted, judged against the model's own silent face for the same frame: the mouth zone as a
+        whole (by how far the mouth is from silent), cheeks and jaw only where they themselves
+        moved. Everything else stays the footage, and an idle face is the footage untouched.
+        `fade` (0..1) eases a sentence's first and last frames in and out of the footage."""
         x1, y1, x2, y2 = self.coords[u]
         cx0, cy0, cx1, cy1 = self.clip[u]
         out = self.frames[u].copy()
@@ -239,13 +298,33 @@ class Avatar:
         fl = region.astype(np.float32)
         base = fl.copy()
         top = y1 + int(round((256 - face.shape[0]) / 256.0 * (y2 - y1)))   # face may be its lower part only
-        fl[top - cy0:y2 - cy0, x1 - cx0:x2 - cx0] = cv2.resize(face, (x2 - x1, y2 - top))
         m = self.maskf[u]
+        if self.sblur is not None:
+            g = face.astype(np.float32)
+            d = np.abs(cv2.GaussianBlur(g, (0, 0), 3) - self.sblur[u]).max(axis=2)   # how far the audio moved each spot
+            core = self.core[u]
+            mouth = min(1.0, max(0.0, (float((d * core).max()) - MATTE[0]) / (MATTE[1] - MATTE[0])))
+            a = np.clip((d - MATTE[2]) / (MATTE[3] - MATTE[2]), 0.0, 1.0)
+            a = np.maximum(cv2.GaussianBlur(cv2.dilate(a, MATTE_K), (0, 0), 5), core * mouth) * fade
+            if a.max() < 0.02:
+                return out                                                         # nothing moved: the footage itself
+            face = np.clip(g + self.resid[u], 0, 255)                               # the model's colour cast, taken out
+            am = np.zeros(region.shape[:2], np.float32)
+            am[top - cy0:y2 - cy0, x1 - cx0:x2 - cx0] = cv2.resize(a, (x2 - x1, y2 - top))
+            m = m * am[:, :, None]
+            lo = TEX_SKIN[0] + (TEX_LIPS[0] - TEX_SKIN[0]) * core
+            hi = TEX_SKIN[1] + (TEX_LIPS[1] - TEX_SKIN[1]) * core
+            wt = np.clip(1.0 - (d - lo) / (hi - lo), 0.0, 1.0)                              # where the footage's texture goes back
+            face = cv2.resize(face, (x2 - x1, y2 - top)) + cv2.resize(wt, (x2 - x1, y2 - top))[:, :, None] * self.tex[u]
+            fl[top - cy0:y2 - cy0, x1 - cx0:x2 - cx0] = np.clip(face, 0, 255)
+            region[...] = (fl * m + base * (1.0 - m) + 0.5).astype(np.uint8)
+            return out
+        fl[top - cy0:y2 - cy0, x1 - cx0:x2 - cx0] = cv2.resize(face, (x2 - x1, y2 - top))
         region[...] = (fl * m + base * (1.0 - m) + 0.5).astype(np.uint8)
         return out
 
-    def encode(self, u, face):
-        return cv2.imencode(".jpg", self.composite(u, face), [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])[1].tobytes()
+    def encode(self, u, face, fade=1.0):
+        return cv2.imencode(".jpg", self.composite(u, face, fade), [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])[1].tobytes()
 
 
 # ---------------------------------------------------------------- live service
@@ -355,7 +434,7 @@ class Service:
                 f"head start {lead} frames, rendered at {r:.1f} fps, slowest batch {slow * 1000:.0f} ms")
 
     def _put(self, utt, i, u, face):
-        utt.frames[i] = self.av.encode(u, face)
+        utt.frames[i] = self.av.encode(u, face, min(1.0, (i + 1) / FADE_FRAMES, (utt.n - i) / FADE_FRAMES))
 
     # ---- timeline: what goes out for stream frame k
     def frame_for(self, k):
@@ -681,7 +760,8 @@ def render_file(eng, av, wav_in, mp4_out):
         idx = [av.u(lead + j + i) for i in range(b)]
         faces = eng.faces(av.lat[idx], ch[j:j + b])
         for i, (u, f) in enumerate(zip(idx, faces)):
-            rec.put(av.encode(u, f), utt.pcm[(j + i) * av.spf:(j + i + 1) * av.spf].tobytes())
+            rec.put(av.encode(u, f, min(1.0, (j + i + 1) / FADE_FRAMES, (utt.n - j - i) / FADE_FRAMES)),
+                    utt.pcm[(j + i) * av.spf:(j + i + 1) * av.spf].tobytes())
     log(f"rendered {utt.n} speech frames at {utt.n / (time.time() - t):.1f} fps")
     for k in range(lead + utt.n, lead + utt.n + lead):
         rec.put(av.idle[av.u(k)], b"")
@@ -733,6 +813,7 @@ def main():
     p.add_argument("--avatar", required=True, help="avatar folder holding source.mp4 (and the prepared cache)")
     p.add_argument("--prepare", action="store_true")
     p.add_argument("--max-seconds", type=float, default=30.0)
+    p.add_argument("--box-smooth", type=float, default=0.0, help="prepare: smooth the face box over time, sigma in frames (for a nearly still base)")
     p.add_argument("--bench", type=int, default=0)
     p.add_argument("--profile", action="store_true")
     p.add_argument("--render", nargs=2, metavar=("IN_WAV", "OUT_MP4"))
@@ -742,7 +823,7 @@ def main():
     eng = Engine()
     av = Avatar(a.avatar)
     if a.prepare:
-        av.prepare(eng, a.max_seconds)
+        av.prepare(eng, a.max_seconds, box_smooth=a.box_smooth)
     else:
         av.load(eng)
     if a.profile:

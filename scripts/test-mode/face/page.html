@@ -28,11 +28,11 @@ button:disabled{opacity:.55;cursor:default}
 <div class="banner"><b>Machinery test.</b> The face is the film's stand-in figure, not chosen by {{BEING}}. The voice is a placeholder ({{VOICE}}). No memory: nothing is read from or written to OB1. Mind: {{PERSONA}} ({{MODEL}}). The face is rendered on this laptop; speech recognition, the mind and the voice are cloud services.</div>
 <div class="row">
   <button id="go">Start conversation</button>
-  <button id="snd" class="alt">Sound only (watch a test take)</button>
+  <button id="snd" class="alt">Play a test line (no microphone)</button>
   <span class="meta" id="face">face: connecting</span>
   <span class="meta" id="buf"></span>
 </div>
-<div class="meta" id="lat">Open mic once started: just talk, and interrupt freely. Best judged in Chrome with headphones.</div>
+<div class="meta" id="lat">Open mic once started: just talk, and interrupt freely. Best judged in Chrome or Edge with wired headphones or the laptop speakers (Bluetooth adds its own delay to the sound).</div>
 <div class="log" id="log"></div>
 </div>
 <script>
@@ -109,9 +109,18 @@ async function soundOn(){
   n.port.postMessage({t:'cfg',spf});
   n.port.onmessage=e=>{lastPos=e.data.pos;lastPosAt=performance.now()};
   clockSet=false;node=n;                              // the next frame that arrives sets the clock
-  document.getElementById('snd').disabled=true;document.getElementById('snd').textContent='Sound is on';
 }
-document.getElementById('snd').onclick=soundOn;
+// One click, no microphone: the crew's test sentence through the placeholder voice and the face.
+document.getElementById('snd').onclick=async()=>{
+  const b=document.getElementById('snd');b.disabled=true;
+  try{
+    await soundOn();
+    log('<span class="meta">[crew test line in the placeholder voice: not '+esc(SPEAKER)+'\'s words]</span>');
+    const r=await (await fetch('/facetest?record=0')).json();
+    if(!r.ok)log('<span class="err"><b>test line failed:</b> '+esc(r.error||'unknown')+'</span>');
+  }catch(e){log('<span class="err"><b>test line failed:</b> '+esc(e.message)+'</span>')}
+  b.disabled=false;
+};
 
 function ticks(on){                                   // non-verbal "still working" sound for slow turns
   if(on){

@@ -9,7 +9,7 @@
 #   .\run-face.ps1 -Mode --bench,180    sustained speed test        (-Mode --profile: where the time goes)
 param(
   [string]$Runtime = $(if ($env:EW_FACE_RUNTIME) { $env:EW_FACE_RUNTIME } else { Join-Path (Split-Path (Resolve-Path "$PSScriptRoot\..\..\..")) "edgeweaver-face-runtime" }),
-  [string]$Avatar = "standin-corridor",
+  [string]$Avatar = "standin-quiet",
   [string[]]$Mode = @("--serve"),
   [switch]$Stop
 )
