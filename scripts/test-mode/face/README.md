@@ -70,7 +70,16 @@ shut is under two seconds, at the end of a line. So `standin-quiet` is built fro
 such tail (`open-01`, frames 232 to 259), slowed four times by blending neighbouring frames
 (`quiet_base.py`; the head moves well under a pixel a frame there) into a 4.5 s clip that
 loops back and forth as 9 s. Prepared with `--box-smooth 4`, because the landmark model answers
-in two-pixel steps and on a nearly still head the mouth box would shiver.
+in two-pixel steps and on a nearly still head the mouth box would shiver. The two commands that
+built it (the film clip is in the films repo's `media\local\route-g\`, mounted here as `/films`;
+0.85 scales the picture so the face is about as wide as the 256 px the model draws):
+
+```powershell
+docker run --rm -v "<films>\media\local\route-g:/films:ro" -v "<runtime>\avatars:/rt/avatars" -v "${PWD}\scripts\test-mode\face:/svc:ro" ew-face python /svc/quiet_base.py /films/open-01.mp4 232 259 4 0.85 /rt/avatars/standin-quiet/source.mp4
+.\scripts\test-mode\face\run-face.ps1 -Avatar standin-quiet -Mode --prepare,--box-smooth,4
+```
+
+The first face, on the talking clip, is still there: `talk.ps1 -Avatar standin-corridor`.
 Its limits: he never blinks and his head barely moves. A purpose-made silent clip (10 s or
 more, blinking, small natural movement) is the real fix, and making one is Alan's call: the
 film's local render is paused on his word.
@@ -84,12 +93,22 @@ pastes only what the audio changed: the lips' zone as a whole, cheeks and jaw on
 moved. A broad colour correction takes out the model's cast, and the footage's fine detail
 (stubble, grain) is laid back over redrawn skin that has not moved much. An idle face is the
 footage untouched, and each sentence fades in and out of it over four frames.
-`EW_FACE_MATTE=off` in the container's environment turns this off.
+`$env:EW_FACE_MATTE = "off"` before `run-face.ps1` turns it off (the old way, for comparison).
+
+Measured on one sentence, skin beside the mouth (chin and both jaws), 2026-12-13: sharpness
+(variance of the Laplacian) 352 / 773 / 473 with the rule against 9 / 118 / 113 without and
+364 / 702 / 444 in the footage itself; frame-to-frame jerk 3.1 / 3.0 / 1.2 with against
+3.5 / 3.7 / 1.4 without. So it is as sharp as the footage and no shakier than before. That is a
+measurement, not an eye: stubble laid over a jaw that moves can only be judged in motion.
 
 ## Measured on a laptop RTX 3080 (8 GB), 2026-12-13
 
-- Real time needs 24 frames a second. Sustained over three minutes, hot: 28 to 29.
+- Real time needs 24 frames a second. Sustained over three minutes of continuous speech, hot
+  (86 C): 26 to 27 with the paste rule above, 28 to 29 before it. The rule costs about two
+  frames a second of processor time, which leaves under a tenth of headroom at full heat. Live
+  turns ran at 28 to 31 because the gaps between replies let the card cool.
   `.\run-face.ps1 -Mode --bench,180` repeats the test; `--profile` shows where the time goes.
+  The card's memory peaks at 7.2 of 8 GB.
 - The image decoder is most of the cost. The service decodes only the lower part of the face
   (the part the paste-back mask can show), which took 22 to 28 frames a second.
 - The GPU sits near 87 C under continuous speech and throttles; a conversation is easier on it
@@ -98,8 +117,10 @@ footage untouched, and each sentence fades in and out of it over four frames.
   following second or two run slow, which showed as a 0.2 s hiccup mid-sentence. The
   conversation server sends `wake` when the person stops talking and again at the mind's first
   sentence, and the service keeps the GPU busy until the speech arrives.
-- First word about 2.5 to 3 s after the speaker stops: mind 1.3 to 1.9 s, voice 0.3 to 1.2 s,
+- First word about 2.4 to 3 s after the speaker stops: mind 1.1 to 1.9 s, voice 0.3 to 1.2 s,
   face 0.6 to 0.9 s (it starts with a head start so one slow batch cannot open a gap in the sound).
+  The first turn after start-up is slower, 4.4 and 5.1 s on two starts: the mind's first reply
+  took 2.8 and 3.7 s where later ones take about 1.1.
 
 ## If the renderer has to move to a bigger GPU (plan, not done)
 
