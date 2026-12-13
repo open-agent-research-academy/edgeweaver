@@ -30,6 +30,18 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["tools/genesis-dashboard/dev.mjs"],
       "port": 8876
+    },
+    {
+      "name": "face-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/test-mode/face-live-server.mjs", "--soul", "../edgeweaver-soul", "--name", "Genesis"],
+      "port": 8795
+    },
+    {
+      "name": "face-test-testweaver",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/test-mode/face-live-server.mjs"],
+      "port": 8795
     }
   ]
 }

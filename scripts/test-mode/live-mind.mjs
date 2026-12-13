@@ -7,17 +7,29 @@
 // v2 (2026-07-08): real FIFO turn queue, true interrupt (control_request) so a barged turn frees
 // the session immediately instead of silently blocking the next question, error results surface
 // as rejections instead of empty silence, and a per-turn watchdog timeout.
+// v3 (2026-12-13): ISOLATED by default. Measured on this machine: with only --system-prompt, a
+// spawned mind still received the user-level CLAUDE.md, 20 MCP servers and 251 tools: about 200k
+// tokens riding on a "360 token" persona.
+// --exclude-dynamic-system-prompt-sections no longer helps (the CLI ignores it with
+// --system-prompt). Isolation = no user/project/local settings, no MCP servers, no skills, and a
+// neutral working directory, so the mind gets its system prompt and nothing of ours. A long
+// prompt (soul files) goes in by FILE (opts.systemPromptFile): Windows caps a command line at
+// about 32k characters. opts.isolate=false restores the old behaviour.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { resolveClaude } from "../../voice/claude-backend.mjs";
 
 const TURN_TIMEOUT_MS = 45000;
+const DEFAULT_WARMUP = "(warmup) Reply with just: ok";
 
 export class LiveMind {
   constructor(model, systemPrompt, opts = {}) {
     this.model = model;
     this.systemPrompt = systemPrompt;
-    this.opts = { effort: "low", thinking: false, timeoutMs: TURN_TIMEOUT_MS, ...opts }; // deep minds: effort high + thinking on
+    this.opts = { effort: "low", thinking: false, timeoutMs: TURN_TIMEOUT_MS, isolate: true, warmupText: DEFAULT_WARMUP, ...opts }; // deep minds: effort high + thinking on
     this.proc = null;
     this.buf = "";
     this.sessionId = null; // Claude Code session id (from stream-json events) - lets the voice
@@ -29,15 +41,24 @@ export class LiveMind {
   start() {
     if (this.proc) return;
     this.sessionId = null; // a respawned process is a new Claude session
-    this.proc = spawn(resolveClaude(), [
+    const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json",
       "--include-partial-messages", "--verbose",
       "--model", this.model,
       "--effort", this.opts.effort,
       "--tools", "none",
-      "--exclude-dynamic-system-prompt-sections",
-      "--system-prompt", this.systemPrompt,
-    ], { shell: false, env: this.opts.thinking ? { ...process.env } : { ...process.env, MAX_THINKING_TOKENS: "0" } });
+    ];
+    if (this.opts.systemPromptFile) args.push("--system-prompt-file", this.opts.systemPromptFile);
+    else args.push("--system-prompt", this.systemPrompt);
+    let cwd;
+    if (this.opts.isolate) {
+      args.push("--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands");
+      cwd = this.opts.cwd || join(tmpdir(), "ew-voice-mind"); // no CLAUDE.md, no project settings here
+      mkdirSync(cwd, { recursive: true });
+    } else {
+      args.push("--exclude-dynamic-system-prompt-sections");
+    }
+    this.proc = spawn(resolveClaude(), args, { shell: false, cwd, env: this.opts.thinking ? { ...process.env } : { ...process.env, MAX_THINKING_TOKENS: "0" } });
     this.proc.stdout.on("data", (d) => this.#onData(d));
     this.proc.stderr.on("data", () => { /* errors surface via result events */ });
     this.proc.on("exit", () => {
@@ -48,7 +69,7 @@ export class LiveMind {
     });
     // warmup turn: pays the cold-start cost now so the first real turn is warm
     this.current = { warmup: true, resolve: () => {}, reject: () => {}, onSentence: () => {}, pending: "", full: "" };
-    this.#send("(warmup) Reply with just: ok");
+    this.#send(this.opts.warmupText);
   }
 
   #send(text) {

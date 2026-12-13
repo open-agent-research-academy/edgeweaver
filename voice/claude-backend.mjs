@@ -12,8 +12,13 @@ import { existsSync } from "node:fs";
 // args (including angle brackets) safe from cmd parsing. Override with EW_CLAUDE_BIN.
 export function resolveClaude() {
   if (process.env.EW_CLAUDE_BIN) return process.env.EW_CLAUDE_BIN;
-  const win = "C:\\ProgramData\\npm-global\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe";
-  if (existsSync(win)) return win;
+  const rel = "node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe";
+  const candidates = [
+    `C:\\ProgramData\\npm-global\\${rel}`,
+    process.env.APPDATA && `${process.env.APPDATA}\\npm\\${rel}`,           // per-user npm prefix
+    process.env.USERPROFILE && `${process.env.USERPROFILE}\\.local\\bin\\claude.exe`, // native installer
+  ].filter(Boolean);
+  for (const c of candidates) if (existsSync(c)) return c;
   return "claude";
 }
 

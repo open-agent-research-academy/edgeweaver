@@ -59,7 +59,7 @@ async function ttsCartesia(text, signal) {
   const r = await fetch("https://api.cartesia.ai/tts/bytes", {
     method: "POST", signal,
     headers: { "X-API-Key": env.CARTESIA_API_KEY, "Cartesia-Version": "2024-11-13", "Content-Type": "application/json" },
-    body: JSON.stringify({ model_id: "sonic-2", transcript: text, voice: { mode: "id", id: cartesiaVoice }, output_format: { container: "mp3", bit_rate: 128000, sample_rate: 44100 } }),
+    body: JSON.stringify({ model_id: "sonic-3", transcript: text, voice: { mode: "id", id: cartesiaVoice }, output_format: { container: "mp3", bit_rate: 128000, sample_rate: 44100 } }),
   });
   if (!r.ok) throw new Error(`Cartesia ${r.status}`);
   return Buffer.from(await r.arrayBuffer());
