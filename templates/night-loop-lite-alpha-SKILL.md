@@ -53,8 +53,10 @@ node scripts/brainrooms/alpha-memory.mjs write-lesson "<one sentence>" "<the les
 ```
 
 One sentence each, citing only thought ids step 2 returned, saying no more than the
-evidence supports. Lessons land PENDING; one seat's confirmation is the only path to
-instruction-grade, and the database structurally refuses self-confirmation.
+evidence supports. Lessons land PENDING. When a seat directly taught the lesson,
+record TAUGHT BY <seat> with the source and scope. Never infer teaching from the
+audience tag. Leave adoption to a seat or Alpha's deliberate conversational review
+of direct teachings under D42. Do not integrate during night work.
 
 **Fold, don't double (D40).** Step 2's rows carry a surface label, the room the episode
 was lived on (telegram, buzz, cli; absent = pre-D40 row). If two rows record the SAME
