@@ -95,10 +95,13 @@ movements. Ten seconds took 12.5 minutes on the laptop's card. The job file is
 
 `check_base.py` measures a candidate clip before it is used (run it in the `ew-face` image with
 the clip as its argument). This one: lips shut on all 243 frames, ten blinks, the head drifting
-over 14 px. Then:
+over 14 px. The face plays its clip forward and then backward, so the two ends are where it
+turns around: the clip is cut to its first 226 frames, where the head is still and no blink is
+within eight frames (the full clip ended half a second after a blink, which would have played
+twice). Then:
 
 ```powershell
-ffmpeg -i <films>\media\local\face\listen-01.mp4 -an -vf "scale=1060:598:flags=lanczos" -c:v libx264 -crf 8 -pix_fmt yuv420p <runtime>\avatars\standin-listen\source.mp4
+ffmpeg -i <films>\media\local\face\listen-01.mp4 -an -frames:v 226 -vf "scale=1060:598:flags=lanczos" -c:v libx264 -crf 8 -pix_fmt yuv420p <runtime>\avatars\standin-listen\source.mp4
 .\scripts\test-mode\face\run-face.ps1 -Avatar standin-listen -Mode --prepare,--box-smooth,4
 ```
 
@@ -116,7 +119,9 @@ footage untouched, and each sentence fades in and out of it over four frames.
 On the listening clip, where the head moves, the first setting pasted the cheek beside the mouth
 on some sounds as a smooth patch with the fold gone. The threshold for cheeks and jaw is now
 much higher (32 to 64 on the 0 to 255 difference scale, from 9 to 22): the footage's own cheek
-stays, and open mouths looked the same at both settings.
+stays, and open mouths looked the same at both settings. The cost to watch for in motion: the
+jaw and cheeks are now mostly still footage under a moving mouth. If that reads as a mouth
+moving alone, `$env:EW_FACE_MATTE = "4,10,20,45,9"` is the setting halfway back.
 
 Measured on one sentence, skin beside the mouth (chin and both jaws), 2026-12-13: sharpness
 (variance of the Laplacian) 352 / 773 / 473 with the rule against 9 / 118 / 113 without and
@@ -134,8 +139,9 @@ measurement, not an eye: stubble laid over a jaw that moves can only be judged i
   The card's memory peaks at 7.2 of 8 GB.
 - The pipeline needs the processor as well as the card. With another program taking four of
   the eight cores (the evening of 2026-12-13), live turns ran at 25 to 27, and one take in five
-  fell behind: one sentence at 14 frames a second, 33 late frames. Nothing else heavy should
-  run during a session on this machine.
+  fell behind: one sentence at 14 frames a second, 33 late frames. When that program ended the
+  same face ran at 28 to 29 with none late. Nothing else heavy should run during a session on
+  this machine.
 - The image decoder is most of the cost. The service decodes only the lower part of the face
   (the part the paste-back mask can show), which took 22 to 28 frames a second.
 - The GPU sits near 87 C under continuous speech and throttles; a conversation is easier on it
