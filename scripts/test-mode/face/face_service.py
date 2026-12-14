@@ -40,7 +40,10 @@ WARM_REAL_S = 10.0    # start-up: seconds of realistic rendering before the serv
 # The mouth zone is pasted as a whole, by how far the mouth is from the silent face (mouth_lo..mouth_hi), so open
 # lips are never half-blended with the footage's closed ones. Cheeks and jaw are pasted only where they themselves
 # moved (skin_lo..skin_hi), grown by `grow` pixels of the model's 256 px face. "off" disables the matte.
-MATTE = None if os.environ.get("EW_FACE_MATTE", "") == "off" else tuple(float(v) for v in os.environ.get("EW_FACE_MATTE", "4,10,9,22,9").split(","))
+# skin_lo..skin_hi were 9..22 at first: on a head that moves naturally the model redraws the cheek beside the mouth
+# a little differently on some sounds, and at that setting it was pasted as a smooth patch with the fold gone.
+# 32..64 keeps the footage's own cheek there; open mouths looked the same at both settings.
+MATTE = None if os.environ.get("EW_FACE_MATTE", "") == "off" else tuple(float(v) for v in os.environ.get("EW_FACE_MATTE", "4,10,32,64,7").split(","))
 MATTE_K = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(MATTE[4]) | 1,) * 2) if MATTE else None
 MOUTH_ZONE = tuple(float(v) for v in os.environ.get("EW_FACE_ZONE", "1.2,0.62").split(","))   # lips' zone: width x lip width, height x its width
 FADE_FRAMES = 4       # a sentence's mouth fades in and out of the footage over this many frames
@@ -179,7 +182,7 @@ class Avatar:
             half_dist = int(lm[:, 1].max()) - int(half[1])
             boxes.append([int(lm[:, 0].min()), int(half[1]) - half_dist, int(lm[:, 0].max()), int(lm[:, 1].max()) + extra_margin])
             lips.append([lm[48:68, 0].min(), lm[48:68, 1].min(), lm[48:68, 0].max(), lm[48:68, 1].max()])
-        lips = np.median(np.array(lips, dtype=np.float64), axis=0) if box_smooth > 0 else np.array(lips, dtype=np.float64)
+        lips = np.array(lips, dtype=np.float64)
         boxes = np.array(boxes, dtype=np.float64)
         if box_smooth > 0:
             # The landmark model answers in steps of about two pixels, so on a nearly still head the
@@ -189,13 +192,15 @@ class Avatar:
             pad = np.pad(boxes, ((r, r), (0, 0)), mode="edge")
             raw = boxes.copy()
             boxes = np.stack([np.convolve(pad[:, c], w, mode="valid") for c in range(4)], axis=1)
+            lpad = np.pad(lips, ((r, r), (0, 0)), mode="edge")       # the lips' box follows the head the same way
+            lips = np.stack([np.convolve(lpad[:, c], w, mode="valid") for c in range(4)], axis=1)
             log(f"  face boxes smoothed over time (sigma {box_smooth} frames): largest move {np.abs(boxes - raw).max():.1f} px")
         mouths = []
         for i, frame in enumerate(frames):
             x1, y1, x2, y2 = (int(round(v)) for v in boxes[i])
             y1, y2 = max(0, y1), min(y2, H)
             assert x2 > x1 and y2 > y1 and x1 >= 0, f"bad face box on frame {i}: {(x1, y1, x2, y2)}"
-            mouths.append(tuple(float(v) for v in (lips if lips.ndim == 1 else lips[i])))   # lip box, frame pixels
+            mouths.append(tuple(float(v) for v in lips[i]))                                  # lip box, frame pixels
             coords.append((x1, y1, x2, y2))
             crop = cv2.resize(frame[y1:y2, x1:x2], (256, 256), interpolation=cv2.INTER_LANCZOS4)
             lats.append(eng.vae.get_latents_for_unet(crop))

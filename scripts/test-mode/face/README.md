@@ -56,7 +56,7 @@ One-time setup on a new machine (about 17 GB of downloads and build):
    face-parse-bisent: about 4.5 GB, listed in MuseTalk's `download_weights.sh`).
 3. Put a 5 to 30 second clip of the figure at `avatars\<name>\source.mp4`: facing the camera,
    **silent, mouth closed** (see below), then `.\run-face.ps1 -Avatar <name> -Mode --prepare`.
-   `talk.ps1 -Avatar <name>` picks which prepared face runs; the default is `standin-quiet`.
+   `talk.ps1 -Avatar <name>` picks which prepared face runs; the default is `standin-listen`.
 
 ## The base clip must be silent (found the hard way, 2026-12-13)
 
@@ -79,10 +79,28 @@ docker run --rm -v "<films>\media\local\route-g:/films:ro" -v "<runtime>\avatars
 .\scripts\test-mode\face\run-face.ps1 -Avatar standin-quiet -Mode --prepare,--box-smooth,4
 ```
 
-The first face, on the talking clip, is still there: `talk.ps1 -Avatar standin-corridor`.
-Its limits: he never blinks and his head barely moves. A purpose-made silent clip (10 s or
-more, blinking, small natural movement) is the real fix, and making one is Alan's call: the
-film's local render is paused on his word.
+Its limits: he never blinks and his head barely moves. The first face, on the talking clip,
+is still there too: `talk.ps1 -Avatar standin-corridor`.
+
+### The purpose-made listening clip (`standin-listen`, the default)
+
+Alan approved one silent shot on the evening of 2026-12-13 ("Yes, make it"; the film's local
+render is otherwise paused on his word, and the films repo's `docs/APPROVALS.md` carries the
+entry). It is the film's own recipe for its opening shot (the same still, model, seed and
+steps as `route-g/open-01`), with the line of dialogue replaced by a description of a man
+listening in silence: lips closed, natural blinks, head facing the lens with small slow
+movements. Ten seconds took 12.5 minutes on the laptop's card. The job file is
+`media\local\face-listen.jobs.json` in the films repo and the clip is
+`media\local\face\listen-01.mp4` there (media never enters git in either repo).
+
+`check_base.py` measures a candidate clip before it is used (run it in the `ew-face` image with
+the clip as its argument). This one: lips shut on all 243 frames, ten blinks, the head drifting
+over 14 px. Then:
+
+```powershell
+ffmpeg -i <films>\media\local\face\listen-01.mp4 -an -vf "scale=1060:598:flags=lanczos" -c:v libx264 -crf 8 -pix_fmt yuv420p <runtime>\avatars\standin-listen\source.mp4
+.\scripts\test-mode\face\run-face.ps1 -Avatar standin-listen -Mode --prepare,--box-smooth,4
+```
 
 ## Only what the speech moved is pasted
 
@@ -94,6 +112,11 @@ moved. A broad colour correction takes out the model's cast, and the footage's f
 (stubble, grain) is laid back over redrawn skin that has not moved much. An idle face is the
 footage untouched, and each sentence fades in and out of it over four frames.
 `$env:EW_FACE_MATTE = "off"` before `run-face.ps1` turns it off (the old way, for comparison).
+
+On the listening clip, where the head moves, the first setting pasted the cheek beside the mouth
+on some sounds as a smooth patch with the fold gone. The threshold for cheeks and jaw is now
+much higher (32 to 64 on the 0 to 255 difference scale, from 9 to 22): the footage's own cheek
+stays, and open mouths looked the same at both settings.
 
 Measured on one sentence, skin beside the mouth (chin and both jaws), 2026-12-13: sharpness
 (variance of the Laplacian) 352 / 773 / 473 with the rule against 9 / 118 / 113 without and
@@ -109,6 +132,10 @@ measurement, not an eye: stubble laid over a jaw that moves can only be judged i
   turns ran at 28 to 31 because the gaps between replies let the card cool.
   `.\run-face.ps1 -Mode --bench,180` repeats the test; `--profile` shows where the time goes.
   The card's memory peaks at 7.2 of 8 GB.
+- The pipeline needs the processor as well as the card. With another program taking four of
+  the eight cores (the evening of 2026-12-13), live turns ran at 25 to 27, and one take in five
+  fell behind: one sentence at 14 frames a second, 33 late frames. Nothing else heavy should
+  run during a session on this machine.
 - The image decoder is most of the cost. The service decodes only the lower part of the face
   (the part the paste-back mask can show), which took 22 to 28 frames a second.
 - The GPU sits near 87 C under continuous speech and throttles; a conversation is easier on it
