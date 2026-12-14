@@ -23,8 +23,8 @@ $run = @("--name", "ew-face", "--gpus", "all", "-p", "127.0.0.1:8791:8791",
          "-v", "${Runtime}\MuseTalk:/rt/MuseTalk", "-v", "${Runtime}\avatars:/rt/avatars", "-v", "${Runtime}\out:/rt/out",
          "-v", "${PSScriptRoot}:/svc:ro",
          "ew-face", "python", "/svc/face_service.py", "--avatar", "/rt/avatars/$Avatar") + $Mode
-# the renderer's tuning switches reach the container only when set in this shell (e.g. $env:EW_FACE_MATTE = "off")
-$tune = @(); foreach ($n in "EW_FACE_MATTE", "EW_FACE_TEX", "EW_FACE_ZONE", "EW_FACE_ROW0") { if (Test-Path "env:$n") { $tune += @("-e", $n) } }
+# the renderer's tuning switches reach the container only when set in this shell (e.g. $env:EW_FACE_SHARP = "0")
+$tune = @(); foreach ($n in "EW_FACE_ZONE", "EW_FACE_SHARP", "EW_FACE_ROW0") { if (Test-Path "env:$n") { $tune += @("-e", $n) } }
 $run = $tune + $run
 if ($Mode -notcontains "--serve") { docker run --rm @run; return }
 

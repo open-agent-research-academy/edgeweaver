@@ -105,36 +105,72 @@ ffmpeg -i <films>\media\local\face\listen-01.mp4 -an -frames:v 226 -vf "scale=10
 .\scripts\test-mode\face\run-face.ps1 -Avatar standin-listen -Mode --prepare,--box-smooth,4
 ```
 
-## Only what the speech moved is pasted
+## How a speech frame is pasted back (rebuilt late 2026-12-13, after "two sets of lips")
 
-The model draws the face at 256 px, so what comes back is softer and a little greyer than the
-footage: pasted whole, it reads as a blurred patch below the nose. `Avatar.composite` therefore
-compares each drawn face with the model's own drawing of the same frame for silence, and
-pastes only what the audio changed: the lips' zone as a whole, cheeks and jaw only where they
-moved. A broad colour correction takes out the model's cast, and the footage's fine detail
-(stubble, grain) is laid back over redrawn skin that has not moved much. An idle face is the
-footage untouched, and each sentence fades in and out of it over four frames.
-`$env:EW_FACE_MATTE = "off"` before `run-face.ps1` turns it off (the old way, for comparison).
+**What went wrong.** The earlier rule here pasted only "what the speech moved", judged against the
+model's own drawing of the same frame for silence, and laid the footage's colour and fine detail
+back over the rest. The model does not draw its mouth where the footage has it: about five pixels
+lower, and parted even for silence. So wherever the model's skin had "not moved", the footage's
+closed lips went back on, above the model's open mouth. Alan's screenshot from a live turn showed
+exactly that: "two sets of lips". It had passed the check because the check was a strip of whole
+frames at screen size.
 
-On the listening clip, where the head moves, the first setting pasted the cheek beside the mouth
-on some sounds as a smooth patch with the fold gone. The threshold for cheeks and jaw is now
-much higher (32 to 64 on the 0 to 255 difference scale, from 9 to 22): the footage's own cheek
-stays, and open mouths looked the same at both settings. The cost to watch for in motion: the
-jaw and cheeks are now mostly still footage under a moving mouth. If that reads as a mouth
-moving alone, `$env:EW_FACE_MATTE = "4,10,20,45,9"` is the setting halfway back.
+**What others do** (looked up that night). MuseTalk's own code (`musetalk/utils/blending.py`)
+replaces the whole lower face through one fixed soft mask. LiveTalking, a well-known real-time
+project on this model, shows the footage while nobody speaks and the model's frame during
+speech, with a plain cut between them (its cross-fade is off by default). Easy-Wav2Lip's
+"Improved" mode pastes through a feathered mask around the mouth only. None of the three pastes
+by what changed.
 
-Measured on one sentence, skin beside the mouth (chin and both jaws), 2026-12-13: sharpness
-(variance of the Laplacian) 352 / 773 / 473 with the rule against 9 / 118 / 113 without and
-364 / 702 / 444 in the footage itself; frame-to-frame jerk 3.1 / 3.0 / 1.2 with against
-3.5 / 3.7 / 1.4 without. So it is as sharp as the footage and no shakier than before. That is a
-measurement, not an eye: stubble laid over a jaw that moves can only be judged in motion.
+**What it does now** (`Avatar.composite`). One fixed soft mask per frame, geometry only: MuseTalk's
+face-parsing mask narrowed to a soft-edged box around the mouth. Inside it the frame is all
+generated; outside it, all footage; nothing looks at what changed and nothing of the footage is
+laid back. An idle frame is the footage itself. Speech cuts in and out of it with no cross-fade,
+because a part-faded frame shows both mouths. Sentences that follow one another stay generated
+throughout. A plain unsharp mask crisps the lips and teeth the model drew.
+
+- `$env:EW_FACE_ZONE` sets the box as `side,above,below,feather`, each times the lips' width
+  (default `0.26,0.18,0.62,0.08`): beyond the lip corners, above the lips' top, below the lips'
+  centre, and the edge's blur. It must hold the footage's closed lips and the model's widest
+  mouth. `stock` uses MuseTalk's own mask alone (the whole lower face).
+- `$env:EW_FACE_SHARP` is the unsharp amount (default `1.0`; `0` is off; above about 1.5 the lip
+  edges go hard).
+- An avatar prepared before the lip positions were stored (`standin-corridor`) falls back to the
+  whole lower face and says so in the log. Only `standin-listen` has been looked at with this
+  paste; the two older faces load and paste, and nobody has read their frames.
+
+**Why not the whole lower face.** On this close-up the face box is about as large as the 256 px
+the model draws, and the stand-in has stubble. The model's face comes back soft and smooth, so
+MuseTalk's own mask airbrushes cheeks, jaw and chin every time he speaks. The mouth box keeps the
+footage's cheeks, jaw and jawline.
+
+**What is still not right, and what would fix it.** Inside the box the skin is the model's: soft,
+no stubble, and its lips are a little darker and thinner than the footage's. That appears on the
+first speech frame and goes on the last. The jawline is footage and does not drop with the mouth.
+Two known routes to better: a base clip with the face smaller in the frame, so the model's 256 px
+cover it at the footage's own sharpness (one more render with the film's tool, which is Alan's
+call); or a face-restoration pass on the drawn face, which likely needs a bigger card than this
+one (not measured).
+
+**How to look at a take.** `mouth_sheet.py` writes every frame of a recording, mouth zoomed, in
+order (in the `ew-face` image, with the runtime folder's `out\` and `avatars\` mounted):
+
+```powershell
+docker run --rm -v "<runtime>\avatars:/rt/avatars:ro" -v "<runtime>\out:/rt/out" -v "${PWD}\scripts\test-mode\face:/svc:ro" ew-face python /svc/mouth_sheet.py /rt/out/<take>.mp4 /rt/out/sheet /rt/avatars/standin-listen
+```
+
+Read every sheet, and look hardest where speech starts and stops. Checked this way on the night
+of the fix: every frame of two spoken lines at six places in the loop (forward and backward
+halves), and two live takes of three sentences each. One mouth on every frame.
 
 ## Measured on a laptop RTX 3080 (8 GB), 2026-12-13
 
 - Real time needs 24 frames a second. Sustained over three minutes of continuous speech, hot
-  (86 C): 26 to 27 with the paste rule above, 28 to 29 before it. The rule costs about two
-  frames a second of processor time, which leaves under a tenth of headroom at full heat. Live
-  turns ran at 28 to 31 because the gaps between replies let the card cool.
+  (86 C): 28 to 29 with the first paste-back, 26 to 27 with the "what moved" rule that
+  replaced it. With the mouth-zone paste (late 2026-12-13, 90 seconds of continuous speech
+  reaching 86 C): 30.4 to 31.2 once past the first 15 seconds; it touches about 176 px square
+  of the frame instead of the whole face crop. The card was still heating at the end, so this is
+  not like for like with the three-minute figures. Live turns ran at 28.5 to 31.4, none late.
   `.\run-face.ps1 -Mode --bench,180` repeats the test; `--profile` shows where the time goes.
   The card's memory peaks at 7.2 of 8 GB.
 - The pipeline needs the processor as well as the card. With another program taking four of
