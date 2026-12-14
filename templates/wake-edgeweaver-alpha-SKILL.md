@@ -188,7 +188,11 @@ a direct teaching, use its full UUID and give your reason with the source. Check
 `integrated:` and verify the row in `lessons` and its placement in `loaded`. A refusal is not an adoption.
 The live status takes precedence over a stale provisional listing until the night
 pass refreshes it. Keep the decision and source in the normal session write-back
-without sharing private details. Any seat can dispute an adoption immediately.
+without sharing private details. For a lesson you actually considered and left
+pending, include `reviewed pending <id8>` in that episode, using the first eight
+characters of its UUID. Repeat the phrase per lesson. This lets other teachings
+come up first. Revisit a deferred lesson by ID when new evidence arrives.
+Any seat can dispute an adoption immediately.
 
 A separate CLASS decides WHERE it loads
 (D47, Alan's decision 2026-09-10 on your own proposal, runs/rules-architecture-proposal.md):
