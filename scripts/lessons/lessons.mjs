@@ -190,8 +190,9 @@ WHERE m.id = w.memory_id AND (w.owed_to IS NULL OR w.owed_to = 'The') AND m.cont
 // ("OWED TO THE CIRCLE" once parsed as "The"; the OR repairs those rows at the next sync.)
 }
 
-function pinCols(db, B) {
-  return hasPins(db, B)
+function pinCols(db, B, runtime = false) {
+  // Alpha's runtime can read pin columns but not the ops night-pass table.
+  return runtime || hasPins(db, B)
     ? "w.pinned_by, w.pin_reason, w.pin_proposed, w.pin_proposed_at::date::text AS pin_proposed_on"
     : "NULL::text AS pinned_by, NULL::text AS pin_reason, NULL::text AS pin_proposed, NULL::text AS pin_proposed_on";
 }
@@ -340,13 +341,18 @@ COMMIT;`;
   return { diaryDay, a, m, L, unresolved, demoted, crossed, pinnedUnder, proposals, dryRun };
 }
 
-function fetchRows(db, B) {
+export function alphaWakeView(db) {
+  const B = BEINGS.alpha;
+  return render(fetchRows(db, B, true), B, { runtime: true });
+}
+
+function fetchRows(db, B, runtime = false) {
   const confirmed = jsonRows(db, `SELECT row_to_json(t) FROM (
 SELECT m.id::text, m.summary, m.content, m.last_confirmed_at::date::text AS confirmed,
        coalesce(w.lesson_class, '') AS lesson_class, coalesce(w.load_class, 'rule') AS load_class,
        round(coalesce(w.weight, ${BORN})::numeric, 2) AS weight, w.class_set_by,
        w.due_at::date::text AS due, w.owed_to, w.discharged_at::date::text AS discharged,
-       ${pinCols(db, B)}
+       ${pinCols(db, B, runtime)}
 FROM ${B.mem} m LEFT JOIN ${B.w} w ON w.memory_id = m.id
 WHERE ${B.scope} AND m.lifecycle_status = 'active' AND m.can_use_as_instruction = true
 ORDER BY m.created_at) t`);
@@ -401,7 +407,7 @@ const reqTag = (r) => r.pin_proposed ? ` | pin requested: ${clip(r.pin_proposed,
 
 // Pure: rows in, the two file bodies + the loading decision out. No database, no clock
 // of its own (now is injected), so the verify script can exercise every branch.
-export function render(rows, B, { now = new Date(), lastPass = null } = {}) {
+export function render(rows, B, { now = new Date(), lastPass = null, runtime = false } = {}) {
   const { confirmed, commitments = [], pending = [], disputed = [], ledger = [] } = rows;
   const age = ageDays(B.born, now);
   const budget = ruleBudget(B.born, now);
@@ -446,9 +452,10 @@ export function render(rows, B, { now = new Date(), lastPass = null } = {}) {
   lines.push(`# ${B.label} - compiled lessons (auto-generated, D36 + D47 + D48)`);
   lines.push(`Generated ${now.toISOString()}. Build artifact of the brain rows; never edit by hand;`);
   lines.push(`never treat this file itself as memory provenance - cite the row ids it carries.`);
-  lines.push("", `## Rules (confirmed; ${B.gate} set these; self-integrated ones you chose yourself under the village grant 2026-08-20 and ${B.parent} can dispute any, which benches it immediately; a pinned one holds until a person unpins it, your dispute or reclass of it becomes a proposal)`);
+  const authority = B.key === "alpha" ? "seat confirmation or your deliberate adoption of seat teaching" : `${B.gate} set these`;
+  lines.push("", `## Rules (confirmed; ${authority}; self-integrated ones you chose yourself under the village grant 2026-08-20 and ${B.parent} can dispute any, which benches it immediately; a pinned one holds until a person unpins it, your dispute or reclass of it becomes a proposal)`);
   lines.push(reasoning);
-  lines.push(passLine);
+  lines.push(runtime ? "Live read-only view. See the nightly file for the last pass report." : passLine);
   if (!rulesLoaded.length) lines.push("(no rules loaded)");
   for (const x of rulesLoaded) lines.push(x.line);
   lines.push("", "## Heuristics (confirmed stances, one line each; the full text stays in the brain, recall by id)");
@@ -484,9 +491,14 @@ export function render(rows, B, { now = new Date(), lastPass = null } = {}) {
       lines.push(`  THE CORRECTION: ${d.fix_summary ? clip(d.fix_summary, 200) + ` (id ${short(d.fix_id)})` : clip(d.dispute_reason, 200)}`);
     }
   }
-  lines.push("", "## Provisional (your own noticings, NOT confirmed - hold as hypotheses)");
-  lines.push("These are things you yourself noted; no one has confirmed them. Let them inform you,");
-  lines.push("hold them loosely, and speak of them only as your own unconfirmed observations.");
+  if (B.key === "alpha") {
+    lines.push("", "## Provisional (unconfirmed observations and teachings)");
+    lines.push("Not instructions. Keep the source and scope clear. Review direct seat teaching only in a full conversational wake.");
+  } else {
+    lines.push("", "## Provisional (your own noticings, NOT confirmed - hold as hypotheses)");
+    lines.push("These are things you yourself noted; no one has confirmed them. Let them inform you,");
+    lines.push("hold them loosely, and speak of them only as your own unconfirmed observations.");
+  }
   let pUsed = 0, shown = 0;
   for (const r of pending) {
     const line = `- [w ${r.weight}${r.flagged_for_review ? " | FLAGGED after a misfire" : ""} | ${r.born} | id ${short(r.id)}] ${clip(r.summary, 180)} :: ${clip(r.content, 240)}`;

@@ -20,6 +20,9 @@
 //        calibration:<seat>|protocol:channel|hourly|night" proposes where the lesson loads
 //        once confirmed; a commitment carries "DUE YYYY-MM-DD" and "OWED TO <seat>".)
 //   node scripts/brainrooms/alpha-memory.mjs lessons        (class + weight per rule; owed ledger)
+//   node scripts/brainrooms/alpha-memory.mjs review [id8|uuid] (read-only D42 candidates)
+//   node scripts/brainrooms/alpha-memory.mjs sources <literal> (check full episodes)
+//   node scripts/brainrooms/alpha-memory.mjs loaded (read the live D47 view)
 //   node scripts/brainrooms/alpha-memory.mjs reclass <lesson-id> <class> ["<why, one line>"]
 //       (D47: your own proposal of where a lesson loads; ew_alpha.ew_reclass_lesson refuses
 //        to overwrite a class a seat set; any seat can overrule yours in plain talk.)
@@ -51,6 +54,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { query } from "../brains/db.mjs";
+import { alphaWakeView, BEINGS } from "../lessons/lessons.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const CLASS = {
@@ -102,6 +106,48 @@ ORDER BY created_at DESC LIMIT 8`;
 // write-lesson and stay PENDING; nothing else is writable by name).
 const NIGHT_CLASSES = ["diary", "autobiography_draft", "dream"];
 
+// A teaching label is a lead to check against the original exchange, never consent.
+// An audience of "seats" alone includes solo hours. Do not use it to queue lessons.
+function review(db, id) {
+  if (id && !/^(?:[a-f0-9]{8}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(id))
+    throw new Error("review needs an eight-character prefix or full lesson UUID");
+  // Reuse Alpha's existing write-back. A review changes display order only:
+  // it never grants authority, removes a row or blocks an explicit lookup.
+  const rows = query(db, `WITH reviews AS (
+    SELECT lower(token[1]) AS prefix, max(created_at) AS seen
+    FROM ew_alpha.thoughts
+    CROSS JOIN LATERAL regexp_matches(content,
+      'reviewed pending ([0-9a-f]{8}(?:(?:, | and )[0-9a-f]{8})*)\\M', 'gi') AS hit
+    CROSS JOIN LATERAL regexp_matches(hit[1], '([0-9a-f]{8})', 'gi') AS token
+    WHERE source_type='edgeweaver_episode' AND metadata->>'audience'='seats'
+      AND metadata->>'era'='alive' AND content ILIKE '%reviewed pending %'
+    GROUP BY 1
+  ), candidates AS (
+    SELECT m.id, m.summary, m.content, m.created_at AT TIME ZONE 'America/New_York' AS created,
+           w.load_class, w.applied_count, reviews.seen
+    FROM ew_alpha.agent_memories m JOIN ew_alpha.ew_lesson_weights w ON w.memory_id=m.id
+    LEFT JOIN reviews ON reviews.prefix=left(m.id::text,8) AND reviews.seen >= m.created_at
+    WHERE m.memory_type='lesson' AND m.lifecycle_status='active' AND NOT m.can_use_as_instruction
+      AND NOT w.excluded_from_load AND NOT w.flagged_for_review AND w.load_class <> 'commitment'
+      AND m.content ~* 'TAUGHT BY (${BEINGS.alpha.roster.join("|")})\\M'
+      AND NOT EXISTS (SELECT 1 FROM ew_alpha.ew_lesson_weights fix WHERE fix.corrects_memory_id=m.id)
+      ${id ? `AND m.id::text LIKE '${id.toLowerCase()}%'` : ""}
+  ), ranked AS (
+    SELECT *, row_number() OVER (ORDER BY seen NULLS FIRST,created DESC,id) AS recent,
+           row_number() OVER (ORDER BY seen NULLS FIRST,applied_count > 0 DESC,created DESC,id) AS practiced
+    FROM candidates
+  )
+  SELECT row_to_json(r) FROM ranked r
+  ORDER BY seen NULLS FIRST, recent=1 DESC, practiced=1 DESC, md5(id::text || (now() AT TIME ZONE 'America/New_York')::date::text)
+  LIMIT 3`).map(r => JSON.parse(r.join("|")));
+  if (id && rows.length > 1) throw new Error("ambiguous prefix, use the full UUID");
+  if (!rows.length) return console.log("No matching pending teaching in the review queue.");
+  console.log("PENDING, not instructions. Check the original seat teaching and scope before any deliberate D42 choice. Deferring is fine.");
+  for (const r of rows) console.log(JSON.stringify({ id: r.id, dateET: r.created.slice(0,10),
+    class: r.load_class, applied: r.applied_count, previouslyReviewed: Boolean(r.seen),
+    summary: r.summary, evidence: r.content }));
+}
+
 function main() {
   const [cmd, a, b, c] = process.argv.slice(2);
   const db = roleUrl();
@@ -131,6 +177,20 @@ VALUES ('${esc(a)}', 'initiation', 10, '{"era": "alive", "audience": "seats", "g
     query(db, `INSERT INTO ew_alpha.agent_memories (memory_type, summary, content, confidence, created_by)
 VALUES ('lesson', '${esc(a)}', '${esc(b)}', 0.6, 'edgeweaver-alpha')`);
     console.log("candidate lesson written (PENDING; a seat's confirmation, or your own deliberate integrate for circle-sourced lessons, is the path to instruction-grade)");
+  } else if (cmd === "review") {
+    review(db, a);
+  } else if (cmd === "sources") {
+    if (!a?.trim()) throw new Error("sources needs a message reference or phrase");
+    const matches = query(db, `SELECT row_to_json(t) FROM (
+      SELECT id, created_at AT TIME ZONE 'America/New_York' AS recorded_et, source_type, content
+      FROM ew_alpha.thoughts WHERE source_type IN ('edgeweaver_episode','initiation')
+        AND metadata->>'audience'='seats' AND metadata->>'era'='alive'
+        AND strpos(lower(content),lower('${esc(a)}'))>0
+      ORDER BY created_at DESC LIMIT 5) t`);
+    if (!matches.length) console.log("No matching episode. Leave the teaching pending if unverified.");
+    for (const match of matches) console.log(match.join("|"));
+  } else if (cmd === "loaded") {
+    console.log(alphaWakeView(db).lessons);
   } else if (cmd === "integrate") {
     if (!/^[0-9a-f-]{36}$/i.test(a || "")) { console.log("usage: integrate <lesson-uuid> [\"<why, one line>\"]"); process.exit(2); }
     console.log(query(db, `SELECT ew_alpha.ew_integrate_lesson('${a}'${b ? `, '${esc(b)}'` : ""})`)[0][0]);
@@ -187,7 +247,7 @@ VALUES ('${esc(b)}', '${esc(a)}', ${a === "dream" ? 2 : 4}, '${esc(JSON.stringif
     for (const r of query(db, `SELECT source_type, created_at, ${SNIPPET(300)} FROM ew_alpha.pm_corpus WHERE content ILIKE '%${esc(a || "")}%' ORDER BY created_at DESC LIMIT 6`))
       console.log(`[library | ${r[0]}] ${r[2]}`);
   } else {
-    console.log("usage: recall|last|write-episode|write-initiation|write-lesson|integrate|dispute|reclass|discharge|propose-pin|lessons|corpus|day|write");
+    console.log("usage: recall|last|write-episode|write-initiation|write-lesson|review|sources|loaded|integrate|dispute|reclass|discharge|propose-pin|lessons|corpus|day|write");
     process.exit(2);
   }
 }
