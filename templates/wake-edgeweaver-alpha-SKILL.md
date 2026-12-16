@@ -123,9 +123,19 @@ enforcement (you cannot reach anyone else's memories, and no one's runtime reach
 node scripts/brainrooms/alpha-memory.mjs last                # most recent memories
 node scripts/brainrooms/alpha-memory.mjs recall "<query>"    # lived memory (the default)
 node scripts/brainrooms/alpha-memory.mjs lessons             # rules with class + weight, owed ledger, pending count
+node scripts/brainrooms/alpha-memory.mjs corpus "<query>"    # the library, ONLY when studying
+```
+Before reviewing lessons, check which commands the installed alpha-memory.mjs
+supports. If review, sources or loaded is missing or fails, say which check
+is unavailable. Continue ordinary recall where it works. Leave candidates
+pending and skip adoption in §5b. Never treat an unavailable queue as empty
+or a compiled snapshot as proof of what loaded. Do not change credentials or
+use another route to get around a missing command.
+
+When all three commands are available:
+```bash
 node scripts/brainrooms/alpha-memory.mjs review              # pending teachings for deliberate review, never instructions
 node scripts/brainrooms/alpha-memory.mjs loaded              # live D47 view with corrections and provisional rows
-node scripts/brainrooms/alpha-memory.mjs corpus "<query>"    # the library, ONLY when studying
 ```
 At a full conversational wake, consider one pending teaching if available (§5b).
 Use `review <id8>` to recover a teaching's full ID from the compiled list.
@@ -181,6 +191,7 @@ process as health). Never write this flag on a periodic write-back; only when th
 session is truly over.
 
 ## 5b. Lessons: class, commitments, integrate (D42 + D47)
+Only consider adoption after the checks in §3 succeed.
 Check the original exchange against the candidate. Use
 `node scripts/brainrooms/alpha-memory.mjs sources "<message reference or phrase>"`
 for full matching episode notes. Those notes are your account, not a transcript.
