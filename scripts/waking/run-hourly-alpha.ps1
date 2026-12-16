@@ -15,8 +15,9 @@ if ($nl) { Add-Content $log "$stamp skipped: night loop still running ($nl)"; ex
 # assistant row, not bookkeeping) in the last 10 minutes, a live conversation is
 # happening; the waking still runs and tends the thread, but holds its post (the skill honors EW_HOLD_POST).
 $projDir = Join-Path $env:USERPROFILE ('.claude\projects\' + ($repo -replace '[^A-Za-z0-9]', '-'))
-$env:EW_HOLD_POST = ''
-$busy = Test-RoomBusy -ProjDir $projDir -Being alpha -Minutes 10
+$busy = if ($env:EW_HOLD_POST -eq '1') { 'inherited hold' } else {
+  Test-RoomBusy -ProjDir $projDir -Being alpha -Minutes 10
+}
 if ($busy) { $env:EW_HOLD_POST = '1'; Add-Content $log "$stamp room busy ($busy): post held, thread still tended" }
 # Never inherit a parent claude session.
 Remove-Item Env:CLAUDECODE -ErrorAction SilentlyContinue
