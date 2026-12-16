@@ -94,12 +94,76 @@ const row = (r) => {
 // become " / " and pipes become "/" in the projected snippet (the stored row is untouched).
 const SNIPPET = (n) => `left(replace(regexp_replace(content, E'[\\n\\r]+', ' / ', 'g'), '|', '/'), ${n})`;
 
-export function recallSql(q) {
-  const factual = Object.keys(CLASS).filter((t) => CLASS[t] !== "fiction").map((t) => `'${t}'`).join(", ");
-  return `SELECT source_type, created_at, metadata->>'era', ${SNIPPET(400)}
-FROM ew_alpha.thoughts
-WHERE source_type IN (${factual})${q ? ` AND content ILIKE '%${esc(q)}%'` : ""}
+// Strip conversational framing before bounding the query. Keep short names and
+// acronyms, and allow an explicit search for a single common word.
+const FILLER = new Set(("a an the about of for in on to from with at by and or is was were are be " +
+  "do did does have has had i me my we our us you your it that this what when where why how who " +
+  "can could would please tell show find recall remember said say talked talk discussed discuss").split(" "));
+export function recallWords(q) {
+  const text = String(q ?? "").trim().toLowerCase();
+  // Preserve mixed wildcard characters literally in a single search token.
+  if (/^[\p{L}\p{N}%_\\]+$/u.test(text) && /[%_\\]/.test(text) && /[\p{L}\p{N}]/u.test(text)) return [text];
+  const words = text.match(/[\p{L}\p{N}]+(?:['_-][\p{L}\p{N}]+)*/gu) ?? [];
+  const terms = [...new Set(words)].filter(w => !FILLER.has(w));
+  return (terms.length ? terms : [...new Set(words)]).slice(-24);
+}
+
+const factual = Object.keys(CLASS).filter(t => CLASS[t] !== "fiction").map(t => `'${t}'`).join(", ");
+const recentSql = `SELECT source_type, created_at, metadata->>'era', ${SNIPPET(400)}
+FROM ew_alpha.thoughts WHERE source_type IN (${factual})
 ORDER BY created_at DESC LIMIT 8`;
+
+export function recallSql(q, mode = "all") {
+  const words = recallWords(q);
+  if (!words.length) throw new Error("recall needs a word or number");
+  const projection = `SELECT source_type, created_at, metadata->>'era',
+  replace(regexp_replace(substr(content, greatest(1, first_hit - 100), 400), E'[\\n\\r]+', ' / ', 'g'), '|', '/')
+FROM ew_alpha.thoughts`;
+  // A short lookup can be a fragment. Prefer standalone hits over substrings.
+  // Mixed wildcard tokens stay out of regexes, even when they include a backslash.
+  const [word] = words;
+  const literal = /[%_\\]/.test(word);
+  if (words.length === 1 && (literal || [...word].length <= 2)) {
+    const term = `'${esc(word)}'`;
+    const standalone = literal ? "false" : `content ~* '\\m${esc(word)}\\M'`;
+    return `${projection}
+CROSS JOIN LATERAL (SELECT strpos(lower(content), ${term}) AS first_hit) AS hit
+WHERE source_type IN (${factual}) AND first_hit > 0
+ORDER BY (${standalone})::int DESC, created_at DESC LIMIT 8`;
+  }
+  // Each term votes once. Prefer the densest cluster of first occurrences
+  // so a single early hit cannot hide the relevant passage.
+  const literals = words.map(w => `'${esc(w)}'`).join(", ");
+  return `${projection}
+CROSS JOIN LATERAL (
+  SELECT count(*) OVER () AS hits, length(parts[1]) + 1 AS first_hit,
+         count(*) OVER (ORDER BY length(parts[1]) RANGE BETWEEN CURRENT ROW AND 270 FOLLOWING) AS nearby,
+         max(length(parts[1])) OVER () - min(length(parts[1])) OVER () AS span,
+         sum(cardinality(parts) - 1) OVER () AS occurrences
+  FROM unnest(ARRAY[${literals}]) AS terms(term)
+  CROSS JOIN LATERAL regexp_split_to_array(
+    CASE WHEN strpos(lower(content), term) > 0 THEN content END, '\\m' || term || '\\M', 'i'
+  ) AS matched(parts)
+  WHERE cardinality(parts) > 1
+  ORDER BY nearby DESC, first_hit ASC LIMIT 1
+) AS score
+WHERE source_type IN (${factual}) AND hits ${mode === "any" ? "> 0" : `= ${words.length}`}
+ORDER BY hits DESC, nearby DESC, span ASC, occurrences DESC, created_at DESC LIMIT 8`;
+}
+
+export function recallLines(q, run) {
+  const words = recallWords(q);
+  if (!words.length) return ["recall needs a word or number. Use last for recent memories."];
+  const terms = words.join(", ");
+  let rows = run(recallSql(q));
+  if (rows.length) return [`All terms matched (${terms})`, ...rows.map(row)];
+  if (words.length > 1) {
+    rows = run(recallSql(q, "any"));
+    if (rows.length) return [`Partial matches only (${terms})`, ...rows.map(row)];
+  }
+  // Consumers select lines beginning with '[' as evidence. Keep fallback out.
+  const recent = run(recentSql);
+  return [`No match (${terms})`, ...recent.map(r => `Recent only: ${row(r)}`)];
 }
 
 // Night-loop output classes the room role may write directly (lessons go through
@@ -151,12 +215,11 @@ function review(db, id) {
 function main() {
   const [cmd, a, b, c] = process.argv.slice(2);
   const db = roleUrl();
-  if (cmd === "recall" || cmd === "last") {
-    const rows = query(db, recallSql(cmd === "recall" ? a : ""));
-    if (!rows.length && cmd === "recall" && a) {
-      console.log("no match for the query; most recent memories instead:");
-      for (const r of query(db, recallSql(""))) console.log(row(r));
-    } else if (!rows.length) console.log("the record is empty");
+  if (cmd === "recall") {
+    for (const line of recallLines(a, sql => query(db, sql))) console.log(line);
+  } else if (cmd === "last") {
+    const rows = query(db, recentSql);
+    if (!rows.length) console.log("the record is empty");
     else for (const r of rows) console.log(row(r));
   } else if (cmd === "write-episode") {
     if (!a) { console.log("usage: write-episode \"<content>\" <importance> [surface]"); process.exit(2); }
