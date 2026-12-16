@@ -94,12 +94,27 @@ const row = (r) => {
 // become " / " and pipes become "/" in the projected snippet (the stored row is untouched).
 const SNIPPET = (n) => `left(replace(regexp_replace(content, E'[\\n\\r]+', ' / ', 'g'), '|', '/'), ${n})`;
 
-export function recallSql(q) {
+// Query words, not the whole phrase: an exact-phrase ILIKE made every natural query
+// ("Charlotte anger article") miss, and the wakes reported recall broken (2026-12-16).
+// mode "all": rows holding every word, newest first. mode "any": rows holding at least
+// one word, most words matched first. Words under 3 letters and LIKE wildcards are dropped.
+export function recallWords(q) {
+  return [...new Set(String(q || "").toLowerCase().replace(/[%_\\]/g, " ").split(/[^\p{L}\p{N}'-]+/u)
+    .map((w) => w.replace(/^['-]+|['-]+$/g, "")).filter((w) => w.length >= 3))].slice(0, 8);
+}
+
+export function recallSql(q, mode = "all") {
   const factual = Object.keys(CLASS).filter((t) => CLASS[t] !== "fiction").map((t) => `'${t}'`).join(", ");
+  const words = recallWords(q);
+  const hit = (w) => `content ILIKE '%${esc(w)}%'`;
+  const where = !q ? "" : !words.length ? ` AND ${hit(q)}`
+    : mode === "any" ? ` AND (${words.map(hit).join(" OR ")})` : ` AND ${words.map(hit).join(" AND ")}`;
+  const order = q && words.length && mode === "any"
+    ? `(${words.map((w) => `(${hit(w)})::int`).join(" + ")}) DESC, created_at DESC` : "created_at DESC";
   return `SELECT source_type, created_at, metadata->>'era', ${SNIPPET(400)}
 FROM ew_alpha.thoughts
-WHERE source_type IN (${factual})${q ? ` AND content ILIKE '%${esc(q)}%'` : ""}
-ORDER BY created_at DESC LIMIT 8`;
+WHERE source_type IN (${factual})${where}
+ORDER BY ${order} LIMIT 8`;
 }
 
 // Night-loop output classes the room role may write directly (lessons go through
@@ -152,7 +167,11 @@ function main() {
   const [cmd, a, b, c] = process.argv.slice(2);
   const db = roleUrl();
   if (cmd === "recall" || cmd === "last") {
-    const rows = query(db, recallSql(cmd === "recall" ? a : ""));
+    let rows = query(db, recallSql(cmd === "recall" ? a : ""));
+    if (!rows.length && cmd === "recall" && a && recallWords(a).length > 1) {
+      rows = query(db, recallSql(a, "any"));
+      if (rows.length) console.log("no memory holds every word; closest matches (most words first):");
+    }
     if (!rows.length && cmd === "recall" && a) {
       console.log("no match for the query; most recent memories instead:");
       for (const r of query(db, recallSql(""))) console.log(row(r));
