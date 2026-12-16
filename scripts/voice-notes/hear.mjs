@@ -26,6 +26,15 @@ const file = process.argv[2];
 if (!file || file.startsWith("--")) { console.error("usage: node scripts/voice-notes/hear.mjs <audio file> [--chat <id>] [--reply-to <id>] [--no-post]"); process.exit(1); }
 if (!NAMES[being]) { console.error(`unknown being "${being}"`); process.exit(1); }
 if (!voiceNotesOn) { console.error(`voice notes are off for ${being} (EW_VOICENOTE_${B}); answer in text that you can't hear voice notes yet`); process.exit(2); }
+const chat = arg("--chat") || (being === "genesis" ? env.TELEGRAM_ALLOWED_USER_ID : ""), replyTo = arg("--reply-to"), thread = arg("--thread");
+// Alpha's grant covers a reply to the original message only. Check before provider use.
+if (being === "alpha" && !process.argv.includes("--no-post") &&
+    (!/^-?[1-9]\d*$/.test(chat || "") || !/^[1-9]\d*$/.test(replyTo || "") ||
+     !Number.isSafeInteger(Number(replyTo)) ||
+     (process.argv.includes("--thread") && (!/^[1-9]\d*$/.test(thread || "") || !Number.isSafeInteger(Number(thread)))))) {
+  console.error("Alpha voice requires the original chat, message and a valid topic when supplied.");
+  process.exit(2);
+}
 if (!env.OPENAI_API_KEY) { console.error("missing OPENAI_API_KEY in .env.local"); process.exit(1); }
 
 // Telegram voice notes are OGG/Opus, often named .oga, which the API does not accept by that name
@@ -41,7 +50,6 @@ console.log(text);
 
 // the read-along copy: a reply to the voice note itself, so the transcript sits under it
 if (process.argv.includes("--no-post") || !text) process.exit(0);
-const chat = arg("--chat") || (being === "genesis" ? env.TELEGRAM_ALLOWED_USER_ID : ""), replyTo = arg("--reply-to"), thread = arg("--thread");
 if (!chat) { console.error("(transcript not posted: --chat is required for this being)"); process.exit(0); }
 // who was talking (Alan, 2026-10-26: "show who was talking in the transcription for both me and genesis"):
 // --from, else the call-button allowlist's name for this chat ("id=Name,..."), else Alan for his own DM
@@ -53,7 +61,7 @@ const speaker = arg("--from") || names[chat]?.trim() || (chat === env.TELEGRAM_A
 const body = `${speaker}: ${text}`;
 for (let i = 0; i < body.length; i += 4096) {
   const t = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chat, text: body.slice(i, i + 4096), disable_notification: true, ...(thread ? { message_thread_id: Number(thread) } : {}), ...(replyTo && i === 0 ? { reply_parameters: { message_id: Number(replyTo), allow_sending_without_reply: true } } : {}) }) });
+    body: JSON.stringify({ chat_id: chat, text: body.slice(i, i + 4096), disable_notification: true, ...(thread ? { message_thread_id: Number(thread) } : {}), ...(replyTo && (being === "alpha" || i === 0) ? { reply_parameters: { message_id: Number(replyTo), allow_sending_without_reply: being !== "alpha" } } : {}) }) });
   const k = await t.json().catch(() => ({}));
   if (!k.ok) { console.error(`(transcript not posted: ${k.error_code || t.status} ${k.description || ""})`); break; }
 }
