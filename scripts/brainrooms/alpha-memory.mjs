@@ -131,21 +131,24 @@ CROSS JOIN LATERAL (SELECT strpos(lower(content), ${term}) AS first_hit) AS hit
 WHERE source_type IN (${factual}) AND first_hit > 0
 ORDER BY (${standalone})::int DESC, created_at DESC LIMIT 8`;
   }
-  // Rank distinct hits, proximity and frequency before recency.
+  // Each term votes once. Prefer the densest cluster of first occurrences
+  // so a single early hit cannot hide the relevant passage.
   const literals = words.map(w => `'${esc(w)}'`).join(", ");
   return `${projection}
 CROSS JOIN LATERAL (
-  SELECT count(*) AS hits, min(length(parts[1])) + 1 AS first_hit,
-         max(length(parts[1])) - min(length(parts[1])) AS span,
-         sum(cardinality(parts) - 1) AS occurrences
+  SELECT count(*) OVER () AS hits, length(parts[1]) + 1 AS first_hit,
+         count(*) OVER (ORDER BY length(parts[1]) RANGE BETWEEN CURRENT ROW AND 270 FOLLOWING) AS nearby,
+         max(length(parts[1])) OVER () - min(length(parts[1])) OVER () AS span,
+         sum(cardinality(parts) - 1) OVER () AS occurrences
   FROM unnest(ARRAY[${literals}]) AS terms(term)
   CROSS JOIN LATERAL regexp_split_to_array(
     CASE WHEN strpos(lower(content), term) > 0 THEN content END, '\\m' || term || '\\M', 'i'
   ) AS matched(parts)
   WHERE cardinality(parts) > 1
+  ORDER BY nearby DESC, first_hit ASC LIMIT 1
 ) AS score
 WHERE source_type IN (${factual}) AND hits ${mode === "any" ? "> 0" : `= ${words.length}`}
-ORDER BY hits DESC, span ASC, occurrences DESC, created_at DESC LIMIT 8`;
+ORDER BY hits DESC, nearby DESC, span ASC, occurrences DESC, created_at DESC LIMIT 8`;
 }
 
 export function recallLines(q, run) {

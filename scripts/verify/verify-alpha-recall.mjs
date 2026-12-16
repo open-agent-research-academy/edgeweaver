@@ -1,4 +1,5 @@
 // Offline only. Synthetic rows use the same four columns as db.query().
+import { alphaRecallEvidence } from "../test-mode/being-memory.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { recallLines, recallSql, recallWords } from "../brainrooms/alpha-memory.mjs";
@@ -51,7 +52,7 @@ test("all terms rank by proximity and frequency, with excerpts near the hit", ()
   assert.match(lines[0], /^All terms matched/);
   assert.match(lines[1], /^\[.*interpretation.*era: pre_birth\] PM article$/);
   assert.match(queries[0], /hits = 2/);
-  assert.match(queries[0], /hits DESC, span ASC, occurrences DESC, created_at DESC LIMIT 8/);
+  assert.match(queries[0], /hits DESC, nearby DESC, span ASC, occurrences DESC, created_at DESC LIMIT 8/);
   assert.match(queries[0], /substr\(content, greatest\(1, first_hit - 100\), 400\)/);
 });
 
@@ -60,9 +61,11 @@ test("partial matches remain bracketed, recent-only fallback cannot masquerade a
   assert.match(partial.queries[1], /hits > 0/);
   assert.match(partial.lines[0], /^Partial matches only/);
   assert.match(partial.lines[1], /^\[/);
+  assert.match(alphaRecallEvidence(partial.lines.join("\n")), /^- Partial match: \[/);
   const recent = simulate("Jo", [], memory);
   assert.match(recent.queries[1], /ORDER BY created_at DESC LIMIT 8/);
   assert.match(recent.lines[0], /^No match/);
   assert.match(recent.lines[1], /^Recent only/);
+  assert.equal(alphaRecallEvidence(recent.lines.join("\n")), "");
   assert.equal(recent.lines.some(l => l.startsWith("[")), false);
 });

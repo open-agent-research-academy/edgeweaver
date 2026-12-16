@@ -76,10 +76,8 @@ function alphaRoom({ root, mode, orient }) {
   return {
     mode, surface: SURFACE, orient,
     async recall(query) {
-      const words = query.toLowerCase().match(/[a-z']{4,}/g) || [];
-      if (!words.length) return "";
-      const out = await cli(["recall", query.slice(0, 200)]);
-      return out.split(/\r?\n/).filter((l) => l.startsWith("[")).slice(0, 3).map((l) => "- " + l.replace(/\s+/g, " ").slice(0, 340)).join("\n");
+      if (!/[\p{L}\p{N}]/u.test(query)) return "";
+      return alphaRecallEvidence(await cli(["recall", query.slice(0, 200)]));
     },
     async writeEpisode({ content, importance = 5 }) {
       if (mode !== "live") return { id: null, proved: false, embedded: false, voided: false, skipped: "alpha rehearsal writes nothing (no delete path for the runtime role)" };
@@ -88,4 +86,12 @@ function alphaRoom({ root, mode, orient }) {
       return { id: null, proved, embedded: false, voided: false };
     },
   };
+}
+
+// Keep partial hits labeled. Recent-only context is not evidence for a call.
+export function alphaRecallEvidence(out) {
+  const lines = out.split(/\r?\n/);
+  const prefix = lines[0].startsWith("Partial matches only") ? "Partial match: " : "";
+  return lines.filter(l => l.startsWith("[")).slice(0, 3)
+    .map(l => "- " + prefix + l.replace(/\s+/g, " ").slice(0, 340)).join("\n");
 }
