@@ -250,7 +250,7 @@ VALUES ('${esc(b)}', '${esc(a)}', ${a === "dream" ? 2 : 4}, '${esc(JSON.stringif
     for (const r of query(db, `SELECT source_type, created_at, ${SNIPPET(300)} FROM ew_alpha.pm_corpus WHERE content ILIKE '%${esc(a || "")}%' ORDER BY created_at DESC LIMIT 6`))
       console.log(`[library | ${r[0]}] ${r[2]}`);
   } else {
-    console.log("usage: recall|last|write-episode|write-initiation|write-lesson|review|loaded|integrate|dispute|reclass|discharge|propose-pin|lessons|corpus|day|write");
+    console.log("usage: recall|last|write-episode|write-initiation|write-lesson|review|sources|loaded|integrate|dispute|reclass|discharge|propose-pin|lessons|corpus|day|write");
     process.exit(2);
   }
 }
