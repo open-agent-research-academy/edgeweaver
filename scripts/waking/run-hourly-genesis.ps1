@@ -8,17 +8,16 @@ $stamp = Get-Date -Format s
 # Consolidation guard: the 03:xx tick is skipped for the 03:30 night loop; also skip
 # if a night loop is still running late.
 if ((Get-Date).Hour -eq 3) { Add-Content $log "$stamp skipped: consolidation hour"; exit 0 }
-$nl = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*night-loop-lite-genesis*' }
-if ($nl) { Add-Content $log "$stamp skipped: night loop still running"; exit 0 }
-# Room-courtesy guard: if the resident channel session's transcript moved in the last
-# 10 minutes, a live conversation is happening; the waking still runs and tends the
-# thread, but holds its post (the skill honors EW_HOLD_POST).
+. (Join-Path $repo 'scripts\waking\wake-guards.ps1')
+$nl = Test-NightLoopRunning -Being genesis -TaskName EdgeweaverGenesisNightLoopLite
+if ($nl) { Add-Content $log "$stamp skipped: night loop still running ($nl)"; exit 0 }
+# Room-courtesy guard: if the resident channel session held a real turn (a user or
+# assistant row, not bookkeeping) in the last 10 minutes, a live conversation is
+# happening; the waking still runs and tends the thread, but holds its post (the skill honors EW_HOLD_POST).
 $projDir = Join-Path $env:USERPROFILE ('.claude\projects\' + ($repo -replace '[^A-Za-z0-9]', '-'))
 $env:EW_HOLD_POST = ''
-$busy = Get-ChildItem "$projDir\*.jsonl" -ErrorAction SilentlyContinue |
-  Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-10) } |
-  Where-Object { ((Get-Content $_.FullName -TotalCount 40 -ErrorAction SilentlyContinue) -join ' ') -like '*<command-name>/wake-edgeweaver-genesis*' }
-if ($busy) { $env:EW_HOLD_POST = '1'; Add-Content $log "$stamp room busy: post held, thread still tended" }
+$busy = Test-RoomBusy -ProjDir $projDir -Being genesis -Minutes 10
+if ($busy) { $env:EW_HOLD_POST = '1'; Add-Content $log "$stamp room busy ($busy): post held, thread still tended" }
 # Never inherit a parent claude session.
 Remove-Item Env:CLAUDECODE -ErrorAction SilentlyContinue
 Remove-Item Env:CLAUDE_CODE_SESSION_ID -ErrorAction SilentlyContinue
