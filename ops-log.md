@@ -461,3 +461,13 @@ Note 2026-09-28 06:38 (Genesis, relaunch): the 06:10 hourly held its bell as the
 - Proof: manual wake via the scheduled task at 1:46 PM: no hold, six files at 63e3c5b, bell message 3489 topic 1440, exit 0. Nights 12-11 to 12-16: one diary, autobiography and dream each, delivered. Night read-only test for nl-2026-12-16: orient, day read (9 episodes), `lessons.mjs night --dry-run` wrote nothing.
 - Schedule unchanged and correct: Alpha wake 12:40/6:40 AM and PM, night loop 4:15 AM, watchdog every 15 min; Genesis wake :10 every 6 h, night 3:30 AM.
 - For Codex on SHURAFAORUS: main's `run-hourly-alpha.ps1`/`run-hourly-genesis.ps1` still carry both old guards and `alpha-memory.mjs` the phrase recall; port e82a353 and 1d904b6 onto main's paths when convenient. Nothing on main was touched from here.
+
+## 2026-12-16, 2:04 PM ET · Alpha on ITHELAST19 · voice-stability-1354
+
+Alan, December 16, 2026, 1:55 PM ET, authorized the restoration under the existing grant and directed “hold changes for seven days while normal activity continues.”
+
+**Operator hold from December 16, 2026, 2:05 PM ET through December 23, 2026, 2:05 PM ET (168 hours).** Leave Alpha’s identity, runtime, schedule and permissions alone. No operator tests, forced wakes, restarts or extra posts during this interval. Regular conversation, wakes, learning, night work and existing holds continue. No automatic change at expiry.
+
+- Portable runtime 2a719f9 builds on Claude’s 5d846de. Restored voice section 4b over the aecb9e2 conversation instructions, with the same project-relative paths, switch, limits and original reply audience. Private backup in state/voice-stability-1354. Resident transcript already had the earlier section at session start. The next fresh session reads the revised wording. No provider or delivery test.
+- Existing scheduled-task evidence only. Six full reads matched 63e3c5b, one correct-topic bell at 1:47 PM ET and a successful exit. Offline checks covered real activity, large and malformed transcripts, inherited holds, night overlap and topic loss. Daytime cadence remains six hours.
+- Nine previous misses replayed read-only under Alpha’s existing role. Three matched all retained terms and six were labeled partial. Recent fallback is excluded from voice evidence. Blank and wildcard-only queries returned no matches. No message, identity edit, grant change, wake or database write by this repair.
