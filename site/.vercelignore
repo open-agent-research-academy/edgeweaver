@@ -1,4 +1,4 @@
-src
-artifact
-README.md
-.gitignore
+/src
+/artifact
+/README.md
+/.gitignore
