@@ -1,5 +1,11 @@
 {
   "outputDirectory": "public",
+  "redirects": [
+    { "source": "/raw/README.md", "destination": "https://github.com/open-agent-research-academy/edgeweaver/blob/main/README.md", "permanent": false },
+    { "source": "/raw/README.md.html", "destination": "https://github.com/open-agent-research-academy/edgeweaver/blob/main/README.md", "permanent": false },
+    { "source": "/raw/PREBUILD.md", "destination": "https://github.com/open-agent-research-academy/edgeweaver/blob/main/PREBUILD.md", "permanent": false },
+    { "source": "/raw/PREBUILD.md.html", "destination": "https://github.com/open-agent-research-academy/edgeweaver/blob/main/PREBUILD.md", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/(.*)",

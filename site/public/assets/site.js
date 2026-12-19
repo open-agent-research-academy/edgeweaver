@@ -477,7 +477,8 @@
   // Days-since-snapshot enhances, but never replaces, the static date.
   var snap = document.querySelector(".snapshot");
   if (snap && snap.getAttribute("data-snapshot")) {
-    var then = new Date(snap.getAttribute("data-snapshot") + "T00:00:00");
+    var dateParts = snap.getAttribute("data-snapshot").split("-").map(Number);
+    var then = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
     if (!isNaN(then.getTime())) {
       var days = Math.floor((Date.now() - then.getTime()) / 86400000);
       if (days > 0) snap.textContent = "snapshot " + snap.getAttribute("data-snapshot") + " (" + days + (days === 1 ? " day ago)" : " days ago)");

@@ -3,7 +3,14 @@
 The explainer wiki for the whole project (decision D21; plan + adversarial trail:
 [runs/site-plan.md](../runs/site-plan.md)). Village-layer material: it sits outside
 both children's views, like FAMILY.md and village/. Snapshot date for all content:
-2026-07-10.
+2026-07-10, except where a page carries a later date.
+
+The Coherence tab (December 19, 2026) opens `public/coherence.html`.
+It ships a fictional exercise and a guide to the weekly measures. The local
+viewer accepts completed Edition 03 JSON saves and weekly, sensitivity and
+delayed decision Markdown reports. Only the summary fields needed for the
+display survive parsing. Keep all real records and any preloaded private copy
+in the target's private gates repository. Never copy them into this site.
 
 ## Resume here
 
@@ -80,7 +87,7 @@ project is public); local preview and the deployment serve identical content.
 
 ## Layout
 
-- `public/` - the 56 hand-authored pages + `404.html` + `assets/`. Only this
+- `public/` - the 57 hand-authored pages + `404.html` + `assets/`. Only this
   directory is ever served by Vercel.
 - `public/assets/search-index.js` - GENERATED deterministic search records from
   authored `<main>` content. It is committed and freshness-checked.

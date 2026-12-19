@@ -5,8 +5,6 @@
   "serve": [
     "GROWING-EDGEWEAVER.md",
     "LICENSE.md",
-    "PREBUILD.md",
-    "README.md",
     "VERSIONS.md",
     "avatars/alpha/README.md",
     "avatars/alpha/harvest/README.md",
@@ -60,6 +58,8 @@
     "FAMILY.md",
     "IMPLEMENTATION.md",
     "PLAN.md",
+    "PREBUILD.md",
+    "README.md",
     "SECRETS.md",
     "START-HERE.md",
     "VOICE-STACK.md",

@@ -378,9 +378,11 @@ function searchAsset(records) {
 }
 
 function hubLinksFor(current) {
-  return nav.hubs.map((hub) => {
-    const active = current.hub === hub.id ? ' aria-current="page"' : "";
-    return `<a href="${rootOf(current.slug)}${hub.homeSlug}.html"${active}>${esc(hub.title)}</a>`;
+  const tabs = pages.filter(p => p.tab);
+  return nav.hubs.flatMap(hub => {
+    const links = [{ slug: hub.homeSlug, tab: hub.title }, ...tabs.filter(p => p.hub === hub.id)];
+    const selected = current.tab ? current.slug : current.hub === hub.id ? hub.homeSlug : null;
+    return links.map(p => `<a href="${rootOf(current.slug)}${p.slug}.html"${selected === p.slug ? ' aria-current="page"' : ""}>${esc(p.tab)}</a>`);
   }).join("\n");
 }
 
@@ -472,14 +474,15 @@ function renderPage(p, raw, file) {
   let html = raw;
   html = fillRegion(html, "HEAD", HEAD_T.replace(/\{\{TITLE\}\}/g, esc(p.title))
     .replace(/\{\{ROOT\}\}/g, rootOf(p.slug))
-    .replace(/\{\{RELEASE_ID\}\}/g, esc(nav.releaseId)).trimEnd(), file);
+    .replace(/\{\{RELEASE_ID\}\}/g, esc(nav.releaseId)).trimEnd()
+    + (p.slug === "coherence" ? '\n<script defer src="assets/coherence.js"></script>' : ''), file);
   html = fillRegion(
     html,
     "NAV",
     NAV_T.replace(/\{\{SLUGFLAT\}\}/g, slugflat)
       .replace(/\{\{SLUG\}\}/g, esc(p.slug))
       .replace(/\{\{ROOT\}\}/g, rootOf(p.slug))
-      .replace(/\{\{SNAPSHOT\}\}/g, SNAP)
+      .replace(/\{\{SNAPSHOT\}\}/g, p.snapshot || SNAP)
       .replace(/\{\{RELEASE_ID\}\}/g, esc(nav.releaseId))
       .replace(/\{\{HUBTITLE\}\}/g, esc(hubById.get(p.hub).title))
       .replace(/\{\{HUBLINKS\}\}/g, hubLinksFor(p))
@@ -493,7 +496,7 @@ function renderPage(p, raw, file) {
   html = fillRegion(html, "FOOTER", FOOT_T
     .replace(/\{\{CONTINUE\}\}/g, continueFor(p))
     .replace(/\{\{PAGETOC\}\}/g, pageTocFor(main))
-    .replace(/\{\{SNAPSHOT\}\}/g, SNAP)
+    .replace(/\{\{SNAPSHOT\}\}/g, p.snapshot || SNAP)
     .replace(/\{\{RELEASE_ID\}\}/g, esc(nav.releaseId)).trimEnd(), file);
   return lf(html);
 }
@@ -674,7 +677,7 @@ function artifactSearchDialog() {
 
 function artifactDocV4(edition) {
   const css = readLF(join(PUB, "assets", "site.css"));
-  const js = readLF(join(PUB, "assets", "site.js"));
+  const js = ["site.js", "coherence.js"].map(name => readLF(join(PUB, "assets", name))).join("\n");
   const records = edition === "lite" ? liteSearchRecords : webSearchRecords;
   const { articles, toc } = artifactBodyV4(edition);
   const label = edition === "full" ? "full edition" : "lite edition with detailed Atlas entries mapped to one-line destinations";

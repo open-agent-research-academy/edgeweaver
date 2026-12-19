@@ -13,16 +13,6 @@
       "sha256": "20cfb0fa-799bb2f0-0737405d-1f7cd0c4-5c3a475c-005e9573-c7e1e38c-2b73faec"
     },
     {
-      "bytes": 19707,
-      "path": "PREBUILD.md",
-      "sha256": "ceb32c52-eda681a3-b7fd2d8b-b7c20066-d6310343-e75b24b2-5a019f7d-258e35d5"
-    },
-    {
-      "bytes": 8049,
-      "path": "README.md",
-      "sha256": "c85d05a4-15519080-c1ed2ad8-f9dc59da-bdedfa0a-9e324390-9d0eb918-75c3205b"
-    },
-    {
       "bytes": 6263,
       "path": "VERSIONS.md",
       "sha256": "c19806fb-d7d0b634-7630d065-c16cee3a-e4c51ad8-91a0155b-6bedab26-974fcae5"
@@ -193,9 +183,9 @@
       "sha256": "5277c72f-06f59a2f-5b974e96-80b3bf37-c6802900-8fac1f95-da5d2648-4f3722af"
     },
     {
-      "bytes": 14958,
+      "bytes": 15447,
       "path": "site/README.md",
-      "sha256": "1d46ff54-595d2af0-0038e1fa-2aad243d-57c77167-ea88361b-bc2a49f3-119cb415"
+      "sha256": "291b19d0-5dcff11b-534422f9-89a2a65d-58934108-f87fa418-1aa959e2-ba15be37"
     },
     {
       "bytes": 13098,
@@ -339,6 +329,8 @@
     "FAMILY.md",
     "IMPLEMENTATION.md",
     "PLAN.md",
+    "PREBUILD.md",
+    "README.md",
     "SECRETS.md",
     "START-HERE.md",
     "VOICE-STACK.md",
