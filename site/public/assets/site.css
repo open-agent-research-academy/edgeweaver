@@ -481,6 +481,46 @@ a.term { text-decoration-style: dotted; }
 .lab-deck { font-size: 18px; line-height: 1.52; max-width: 58ch; margin: 12px 0 6px; }
 .lab-small, .lab-message { color: var(--mut); font-size: 14px; margin: 6px 0; }
 .lab-message:not(:empty) { color: var(--ink); padding: 8px 12px; background: var(--soft); }
+.lab-comparison {
+  border-block: 1px solid var(--line);
+  padding: 20px 0 8px;
+  margin: 22px 0 26px;
+}
+.lab-comparison h2 { margin: 4px 0 8px; font-size: clamp(24px, 3vw, 30px); }
+.lab-comparison .lab-note { border: 0; }
+.lab-comparison .lab-note summary { color: var(--link); }
+.lab-views { display: flex; background: var(--soft); border-radius: 10px; padding: 4px; gap: 3px; margin-top: 16px; }
+.lab-views button { flex: 1; border-color: transparent; background: transparent; padding: 7px 5px; }
+.lab-comparison-view > p:first-child { margin: 12px 0; color: var(--mut); font-size: 14px; }
+.lab-comparison-view .tablewrap { max-width: none; border-radius: 10px; border: 1px solid var(--line); }
+.lab-comparison-view table { table-layout: fixed; font-size: 15px; background: var(--card); }
+.lab-comparison-view :is(th,td) {
+  border: none; padding: 10px 12px; vertical-align: middle;
+  text-align: center; line-height: 1.3; background: transparent;
+}
+.lab-comparison-view tr + tr, .lab-comparison-view tbody { border-top: 1px solid var(--line); }
+.lab-comparison-view th:first-child { width: 39%; text-align: left; padding-left: 16px; }
+.lab-comparison-view thead { background: var(--soft); font-size: 14px; }
+.lab-comparison-view small { display: block; margin-top: 1px; color: var(--mut); font-weight: 400; font-size: 13px; }
+.lab-comparison-view td { font-variant-numeric: tabular-nums; }
+.lab-comparison-view tr > :last-child { background: var(--accent-soft); color: var(--link); font-weight: 700; }
+.lab-comparison-view td::after {
+  display: block; content: ""; height: 5px; border-radius: 4px;
+  max-width: 80px; margin: 5px auto 0;
+  background: linear-gradient(to right, var(--strand1) var(--share), var(--line) var(--share));
+}
+@media (max-width: 600px) {
+  .lab-views button { font-size: 13px; padding-inline: 3px; }
+  .lab-comparison-view :is(th,td) { padding: 9px 4px; font-size: 14px; }
+  .lab-comparison-view th:first-child { width: 38%; padding-left: 8px; }
+  .lab-comparison-view small, .lab-comparison-view thead th { font-size: 12px; }
+  .lab-comparison-view td::after { max-width: 82%; }
+}
+@media print {
+  .coherence-lab .lab-views { display: none; }
+  .coherence-lab .lab-comparison-view[hidden] { display: block !important; }
+  .lab-comparison-view { break-inside: avoid; }
+}
 .lab-exercise, #coherence-results {
   position: relative; background: var(--card); border: 1px solid var(--line);
   padding: clamp(16px, 3vw, 26px); border-radius: 14px; margin: 24px 0;

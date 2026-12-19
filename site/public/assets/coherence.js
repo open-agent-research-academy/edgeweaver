@@ -87,6 +87,26 @@
   const lab = document.querySelector(".coherence-lab");
   if (!lab) return;
   const get = name => lab.querySelector("#coherence-" + name);
+  // All three published tables contain aggregate counts only and work without scripts.
+  const views = lab.querySelector(".lab-views");
+  if (views) {
+    const buttons = views.querySelectorAll("button");
+    function compare(selected) {
+      buttons.forEach(button => {
+        const active = button === selected;
+        button.setAttribute("aria-pressed", String(active));
+        document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
+      });
+    }
+    buttons.forEach(button => button.addEventListener("click", () => compare(button)));
+    lab.querySelectorAll(".lab-comparison-view td").forEach(cell => {
+      const [count, total] = cell.textContent.split("/").map(Number);
+      cell.style.setProperty("--share", (100 * count / total) + "%");
+    });
+    compare(buttons[0]);
+    views.hidden = false;
+  }
+
   function add(parent, tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
