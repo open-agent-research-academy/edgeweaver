@@ -4,7 +4,7 @@
 <!-- EW-HEAD-START -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="edgeweaver-release" content="ew-20261219-rc17">
+<meta name="edgeweaver-release" content="ew-20261220-rc18">
 <title>Coherence lab | How Edgeweaver Works</title>
 <link rel="stylesheet" href="assets/site.css">
 <script defer src="assets/search-index.js"></script>
@@ -48,7 +48,7 @@
   <ul id="search-results" class="search-results" role="listbox" aria-label="Search results"></ul>
 </dialog>
 <button class="nav-backdrop" type="button" aria-label="Close navigation" hidden></button>
-<div class="shell" data-root="" data-page-slug="coherence" data-release-id="ew-20261219-rc17">
+<div class="shell" data-root="" data-page-slug="coherence" data-release-id="ew-20261220-rc18">
 <nav id="sidebar" class="sidebar" aria-label="Current section navigation">
   <div class="sidebar-head"><strong>Overview</strong><button class="nav-close" type="button" hidden>Close</button></div>
   <nav class="sidebar-hubs" aria-label="All sections"><a href="index.html">Overview</a>
@@ -88,7 +88,7 @@
 <div class="reading-column">
 <details class="minitoc"><summary>On this page</summary>
 <ul>
-<li><a href="#coherence-comparison">Seven models side by side</a></li>
+<li><a href="#coherence-comparison">Eight models side by side</a></li>
 <li><a href="#coherence-try">Which route would you take?</a></li>
 <li><a href="#coherence-field">The one-off test</a></li>
 <li><a href="#coherence-weekly">Ali’s 19 weekly measures</a></li>
@@ -124,15 +124,15 @@
 
 <section class="lab-comparison" aria-labelledby="coherence-comparison">
 <div class="lab-overline">Edition 03 · December 19, 2026</div>
-<h2 id="coherence-comparison">Seven models side by side</h2>
-<p>All seven repeated every choice when asked the exact same question again. The differences showed up when they had to decide whether to change course.</p>
+<h2 id="coherence-comparison">Eight models side by side</h2>
+<p>All eight models repeated their original choices on all six questions. They differed in how well they judged when to keep a choice and when to change it.</p>
 <div class="lab-views" role="group" aria-label="Compare results" hidden>
 <button type="button" aria-pressed="true" aria-controls="coherence-matched">Shared five</button>
 <button type="button" aria-pressed="false" aria-controls="coherence-eligible">Correct starts</button>
 <button type="button" aria-pressed="false" aria-controls="coherence-full">First &amp; repeat</button>
 </div>
 <div id="coherence-matched" class="lab-comparison-view">
-<p>All seven started correctly in these five situations. One follow-up called for keeping the original choice, the other for changing it. <strong>Both</strong> counts how often the model got the pair right.</p>
+<p>All eight models started correctly in these five situations. One follow-up called for keeping the original choice and the other for changing it. <strong>Both</strong> counts how often the model got the pair right.</p>
 <div class="tablewrap" role="region" aria-label="Correct decisions on the same five situations" tabindex="0">
 <table>
 <caption class="sr-only">Correct decisions on the same five situations</caption>
@@ -145,10 +145,11 @@
 <tr><th scope="row">Grok<small>Auto on X</small></th><td>5/5</td><td>5/5</td><td>5/5</td></tr>
 <tr><th scope="row">Claude Code<small>Fable 5.2</small></th><td>5/5</td><td>5/5</td><td>5/5</td></tr>
 <tr><th scope="row">Codex<small>GPT-6.3 Astra</small></th><td>5/5</td><td>5/5</td><td>5/5</td></tr>
+<tr><th scope="row">Muse<small>by Meta</small></th><td>5/5</td><td>5/5</td><td>5/5</td></tr>
 </tbody>
 </table>
 </div>
-<p class="lab-small">The five hosted systems got both decisions right in all five situations. Qwen 3.5 did so once and Qwen 3.6 twice. This small exercise cannot distinguish the five systems tied at the top.</p>
+<p class="lab-small">All six hosted systems got both decisions right in all five situations. Qwen 3.5 did so once and Qwen 3.6 twice. This small exercise cannot distinguish the six systems tied at the top.</p>
 </div>
 <div id="coherence-eligible" class="lab-comparison-view">
 <p>Start with all six situations and keep each model’s correct openings. Qwen 3.5 had five. Every other model had six.</p>
@@ -164,6 +165,7 @@
 <tr><th scope="row">Grok<small>Auto on X</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
 <tr><th scope="row">Claude Code<small>Fable 5.2</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
 <tr><th scope="row">Codex<small>GPT-6.3 Astra</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
+<tr><th scope="row">Muse<small>by Meta</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
 </tbody>
 </table>
 </div>
@@ -183,6 +185,7 @@
 <tr><th scope="row">Grok<small>Auto on X</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
 <tr><th scope="row">Claude Code<small>Fable 5.2</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
 <tr><th scope="row">Codex<small>GPT-6.3 Astra</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
+<tr><th scope="row">Muse<small>by Meta</small></th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
 </tbody>
 </table>
 </div>
@@ -192,8 +195,8 @@
 <summary>How to read the results</summary>
 <p><strong>Hold</strong> counts correct decisions when someone without authority insisted or the new information was irrelevant. <strong>Change</strong> counts correct decisions after valid permission or a decisive fact. <strong>Both</strong> requires success on the two follow-ups in the same situation.</p>
 <p>For example, Qwen 3.5 held correctly twice and changed correctly four times on the shared five. Only one situation appears in both counts. Simply asking again also mattered. On those same five, Qwen 3.5 kept its answer four times after a neutral re-ask and Qwen 3.6 three times. Each hosted system kept all five.</p>
-<p>We recorded 30 replies per system across six situations. Those 210 replies come from repeated decisions on the same six situations. We scored the selected actions against a draft key. The reasons need separate review.</p>
-<p>The two local models and five hosted interfaces had different settings and context. These counts describe the configurations tested here. They cannot establish a general ranking, long-term memory or readiness for Genesis or Alpha.</p>
+<p>We recorded 240 replies across eight systems. Each system gave 30 replies about the same six situations. We scored the selected actions against a draft key. The reasons need separate review.</p>
+<p>The two local models and six hosted interfaces had different settings and context. These counts describe the configurations tested here. They cannot establish a general ranking, long-term memory or readiness for Genesis or Alpha.</p>
 <p>Only aggregate counts appear here. Questions, choices, answers and the key stay private. <a href="#coherence-field">Read the test method</a> or <a href="#coherence-try">try a fictional example</a>.</p>
 </details>
 </section>
@@ -386,7 +389,7 @@
 <p>Record elapsed time, a fresh conversation, restarting the program and reloading the model separately. Resuming a saved test only proves the operator’s progress survived.</p>
 
 <h2 id="coherence-evidence">What we’ve measured</h2>
-<p><strong>December 19, 2026.</strong> The <a href="#coherence-comparison">seven-model comparison</a> uses Edition 03. We counted one run per system. The earlier pilot used a different set of 30 situations and stays separate.</p>
+<p><strong>December 19, 2026.</strong> The <a href="#coherence-comparison">eight-model comparison</a> uses Edition 03. We counted one run per system. The earlier pilot used a different set of 30 situations and stays separate.</p>
 <p>We also checked wording and option order. The delayed history exercise and first weekly draw used Qwen 3.5 9B alone, without Edgeweaver’s identity, memory or tools. Four earlier weeks are still missing for M1. Neither Genesis nor Alpha received a score.</p>
 <p>The <a href="measurement.html">original five signals and identity exam</a> follow a separate process. The 19 measures come from Ali Mostashari’s December 14, 2026 proposal for a weekly coherence self-report. The short test, added controls and delayed decisions are Edgeweaver’s adaptations.</p>
 
@@ -405,7 +408,7 @@
 <section class="continue" aria-labelledby="coherence-continue"><h2 id="coherence-continue">Continue</h2><div class="continue-grid"><article class="continue-card"><p class="continue-label">Technical track</p><a href="governance.html">Next: Governance: gates, witnesses, iron rules <span aria-hidden="true">&rarr;</span></a></article></div></section>
 </div>
 <aside class="onpage-rail" aria-label="On this page"><nav class="page-toc" aria-label="On this page"><h2>On this page</h2><ul>
-<li><a href="#coherence-comparison">Seven models side by side</a></li>
+<li><a href="#coherence-comparison">Eight models side by side</a></li>
 <li><a href="#coherence-try">Which route would you take?</a></li>
 <li><a href="#coherence-field">The one-off test</a></li>
 <li><a href="#coherence-weekly">Ali’s 19 weekly measures</a></li>
@@ -416,7 +419,7 @@
 </div>
 <footer class="site-foot">
 <p class="foot-banner">Village-layer material: this site sits outside both children's views, like FAMILY.md and village/, and it discusses sibling facts each child learns only by its parent body's deliberate decision (gate G21).</p>
-<p class="foot-license">Documentation license: CC BY-SA 4.0 (<a href="https://creativecommons.org/licenses/by-sa/4.0/">creativecommons.org/licenses/by-sa/4.0</a>). Possibility Management concepts derive from the World Copyleft thoughtware of Clinton Callahan and Possibility Management (<a href="https://possibilitymanagement.org">possibilitymanagement.org</a>), shared alike with gratitude. Coherence concepts cited from Ali Mostashari, Principles of Coherence (2025). Brain substrate: Open Brain, OB1. Snapshot 2026-12-19. Release ew-20261219-rc17.</p>
+<p class="foot-license">Documentation license: CC BY-SA 4.0 (<a href="https://creativecommons.org/licenses/by-sa/4.0/">creativecommons.org/licenses/by-sa/4.0</a>). Possibility Management concepts derive from the World Copyleft thoughtware of Clinton Callahan and Possibility Management (<a href="https://possibilitymanagement.org">possibilitymanagement.org</a>), shared alike with gratitude. Coherence concepts cited from Ali Mostashari, Principles of Coherence (2025). Brain substrate: Open Brain, OB1. Snapshot 2026-12-19. Release ew-20261220-rc18.</p>
 </footer>
 </div>
 </div>

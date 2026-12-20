@@ -6,7 +6,7 @@ both children's views, like FAMILY.md and village/. Snapshot date for all conten
 2026-07-10, except where a page carries a later date.
 
 The Coherence tab (December 19, 2026) opens `public/coherence.html`.
-It shows the aggregate counts from the original seven-system comparison,
+It shows the aggregate counts from the eight-model comparison,
 a fictional exercise and a guide to the weekly measures. No test content,
 item identifiers or individual scores belong in the public tables. The local
 viewer accepts completed Edition 03 JSON saves and weekly, sensitivity and
