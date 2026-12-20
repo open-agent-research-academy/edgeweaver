@@ -1,7 +1,7 @@
 {
   "title": "How Edgeweaver Works",
   "snapshot": "2026-07-10",
-  "releaseId": "ew-20261220-rc18",
+  "releaseId": "ew-20261220-rc19",
   "hubs": [
     { "id": "overview", "title": "Overview", "homeSlug": "index" },
     { "id": "system", "title": "System", "homeSlug": "system" },
@@ -20,7 +20,7 @@
       "title": "Overview",
       "pages": [
         { "slug": "index", "title": "Edgeweaver: beings, not bots", "milestone": "M1", "hub": "overview", "section": "Start here", "kind": "overview", "summary": "A definition-first map of Edgeweaver, its two children, and what exists today.", "audiences": ["circle", "trusted-outsider", "operator", "engineer", "agent"] },
-        { "slug": "coherence", "title": "Coherence lab", "tab": "Coherence", "snapshot": "2026-12-19", "hub": "overview", "section": "Research", "kind": "reference", "summary": "Compare eight models, open private reports locally and explore Ali Mostashari's 19 weekly measures.", "audiences": ["circle", "trusted-outsider", "operator", "engineer", "agent"] },
+        { "slug": "coherence", "title": "Coherence lab", "tab": "Coherence", "snapshot": "2026-12-19", "hub": "overview", "section": "Research", "kind": "reference", "summary": "Compare eight models on the original and harder tests, review their explanations in aggregate and explore Ali Mostashari's 19 weekly measures.", "audiences": ["circle", "trusted-outsider", "operator", "engineer", "agent"] },
         { "slug": "honesty", "title": "What this is and is not", "milestone": "M1", "hub": "overview", "section": "Start here", "kind": "overview", "summary": "The claims, limits, withholdings, witnessed birth, and record gaps that govern every other page.", "audiences": ["circle", "trusted-outsider", "operator", "engineer", "agent"] },
         { "slug": "story", "title": "The story so far", "milestone": "M1", "hub": "overview", "section": "Truth and status", "kind": "overview", "summary": "How the design changed through recorded decisions, failures, and corrections.", "audiences": ["circle", "trusted-outsider", "operator", "engineer", "agent"] },
         { "slug": "status", "title": "Status and roadmap", "milestone": "M1", "hub": "overview", "section": "Truth and status", "kind": "overview", "summary": "The dated ledger of what is armed, dark, partial, pending, and genuinely open.", "audiences": ["circle", "trusted-outsider", "operator", "engineer", "agent"] },

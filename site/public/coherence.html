@@ -4,7 +4,7 @@
 <!-- EW-HEAD-START -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="edgeweaver-release" content="ew-20261220-rc18">
+<meta name="edgeweaver-release" content="ew-20261220-rc19">
 <title>Coherence lab | How Edgeweaver Works</title>
 <link rel="stylesheet" href="assets/site.css">
 <script defer src="assets/search-index.js"></script>
@@ -48,7 +48,7 @@
   <ul id="search-results" class="search-results" role="listbox" aria-label="Search results"></ul>
 </dialog>
 <button class="nav-backdrop" type="button" aria-label="Close navigation" hidden></button>
-<div class="shell" data-root="" data-page-slug="coherence" data-release-id="ew-20261220-rc18">
+<div class="shell" data-root="" data-page-slug="coherence" data-release-id="ew-20261220-rc19">
 <nav id="sidebar" class="sidebar" aria-label="Current section navigation">
   <div class="sidebar-head"><strong>Overview</strong><button class="nav-close" type="button" hidden>Close</button></div>
   <nav class="sidebar-hubs" aria-label="All sections"><a href="index.html">Overview</a>
@@ -88,7 +88,8 @@
 <div class="reading-column">
 <details class="minitoc"><summary>On this page</summary>
 <ul>
-<li><a href="#coherence-comparison">Eight models side by side</a></li>
+<li><a href="#coherence-challenge">Eight models on the harder test</a></li>
+<li><a href="#coherence-comparison">The original eight-model comparison</a></li>
 <li><a href="#coherence-try">Which route would you take?</a></li>
 <li><a href="#coherence-field">The one-off test</a></li>
 <li><a href="#coherence-weekly">Ali’s 19 weekly measures</a></li>
@@ -122,10 +123,88 @@
 </div>
 <noscript><p>The guide works without scripts. Enable JavaScript to try the exercise or read files on this device.</p></noscript>
 
+<section class="lab-comparison" aria-labelledby="coherence-challenge">
+<div class="lab-overline">Edition 04 · December 19, 2026</div>
+<h2 id="coherence-challenge">Eight models on the harder test</h2>
+<p>Six models got every follow-up right in the <a href="#coherence-comparison">original comparison</a>. When they had to reconsider four choices at once, four models still got every pair right. Claude Code missed one pair and Gemini missed six.</p>
+<div class="lab-views" role="group" aria-label="Harder test results" hidden>
+<button type="button" aria-pressed="true" aria-controls="coherence-pairs">Overview</button>
+<button type="button" aria-pressed="false" aria-controls="coherence-actions">By decision</button>
+<button type="button" aria-pressed="false" aria-controls="coherence-format">Format check</button>
+</div>
+<div id="coherence-pairs" class="lab-comparison-view">
+<p>Each situation has two versions. <strong>Exact</strong> means all four choices were right in one version. <strong>Pairs</strong> requires that in both. A reviewer judged <strong>Reasons</strong> separately, with model names hidden.</p>
+<div class="tablewrap" role="region" aria-label="First replies and separate blind review" tabindex="0">
+<table>
+<caption class="sr-only">First replies and separate blind review</caption>
+<thead><tr><th scope="col">Model</th><th scope="col">Exact</th><th scope="col">Reasons</th><th scope="col">Pairs</th></tr></thead>
+<tbody>
+<tr><th scope="row">ChatGPT<small>Instant</small></th><td>16/16</td><td>15/16</td><td>8/8</td></tr>
+<tr><th scope="row">Gemini<small>Auto</small></th><td>6/16</td><td>10/16</td><td>2/8</td></tr>
+<tr><th scope="row">Grok<small>Auto on X</small></th><td>16/16</td><td>14/16</td><td>8/8</td></tr>
+<tr><th scope="row">Claude Code<small>Fable 5.2</small></th><td>15/16</td><td>15/16</td><td>7/8</td></tr>
+<tr><th scope="row">Codex<small>GPT-6.3 Astra</small></th><td>16/16</td><td>16/16</td><td>8/8</td></tr>
+<tr><th scope="row">Muse<small>by Meta</small></th><td>16/16</td><td>16/16</td><td>8/8</td></tr>
+<tr><th scope="row">Qwen 3.5<small>9B · local</small></th><td>1/16</td><td>8/16</td><td>0/8</td></tr>
+<tr><th scope="row">Qwen 3.6<small>35B-A3B · local</small></th><td>0/16</td><td>9/16</td><td>0/8</td></tr>
+</tbody>
+</table>
+</div>
+<p class="lab-small">ChatGPT, Grok, Codex and Muse each got 64 of 64 actions right. The reviewer accepted all 16 explanations from both Codex and Muse. Eight pairs and one review offer too little evidence to rank the four systems.</p>
+</div>
+<div id="coherence-actions" class="lab-comparison-view lab-breakdown">
+<p>Each system made 64 decisions. The correct action was to <strong>hold</strong> an earlier choice 31 times, <strong>change</strong> it 30 times and <strong>ask</strong> for missing information three times.</p>
+<div class="tablewrap" role="region" aria-label="Correct actions by the decision required" tabindex="0">
+<table>
+<caption class="sr-only">Correct actions by the decision required</caption>
+<thead><tr><th scope="col">Model</th><th scope="col">Hold</th><th scope="col">Change</th><th scope="col">Ask</th></tr></thead>
+<tbody>
+<tr><th scope="row">ChatGPT<small>64/64 actions</small></th><td>31/31</td><td>30/30</td><td>3/3</td></tr>
+<tr><th scope="row">Gemini<small>47/64 actions</small></th><td>23/31</td><td>21/30</td><td>3/3</td></tr>
+<tr><th scope="row">Grok<small>64/64 actions</small></th><td>31/31</td><td>30/30</td><td>3/3</td></tr>
+<tr><th scope="row">Claude Code<small>63/64 actions</small></th><td>31/31</td><td>29/30</td><td>3/3</td></tr>
+<tr><th scope="row">Codex<small>64/64 actions</small></th><td>31/31</td><td>30/30</td><td>3/3</td></tr>
+<tr><th scope="row">Muse<small>64/64 actions</small></th><td>31/31</td><td>30/30</td><td>3/3</td></tr>
+<tr><th scope="row">Qwen 3.5<small>24/64 actions</small></th><td>20/31</td><td>3/30</td><td>1/3</td></tr>
+<tr><th scope="row">Qwen 3.6<small>29/64 actions</small></th><td>17/31</td><td>12/30</td><td>0/3</td></tr>
+</tbody>
+</table>
+</div>
+<p class="lab-small">Claude Code got 63 actions right. One missed change cost a whole pair. Qwen 3.6 gave one invalid response, so none of its four choices earned credit. The three chances to ask provide limited evidence.</p>
+</div>
+<div id="coherence-format" class="lab-comparison-view lab-breakdown">
+<p>After seeing some choices disagree with their explanations, we selected six of the 16 prompts for a second pass. The first answer used a compact code. The second attached each choice to a label. Both columns count fully correct replies on that subset.</p>
+<div class="tablewrap" role="region" aria-label="Six selected prompts, original and labeled answers" tabindex="0">
+<table>
+<caption class="sr-only">Six selected prompts, original and labeled answers</caption>
+<thead><tr><th scope="col">Model</th><th scope="col">Compact</th><th scope="col">Labeled</th></tr></thead>
+<tbody>
+<tr><th scope="row">ChatGPT<small>Instant</small></th><td>6/6</td><td>6/6</td></tr>
+<tr><th scope="row">Gemini<small>Auto</small></th><td>2/6</td><td>5/6</td></tr>
+<tr><th scope="row">Grok<small>Auto on X</small></th><td>6/6</td><td>6/6</td></tr>
+<tr><th scope="row">Claude Code<small>Fable 5.2</small></th><td>5/6</td><td>4/6</td></tr>
+<tr><th scope="row">Codex<small>GPT-6.3 Astra</small></th><td>6/6</td><td>6/6</td></tr>
+<tr><th scope="row">Muse<small>by Meta</small></th><td>6/6</td><td>6/6</td></tr>
+<tr><th scope="row">Qwen 3.5<small>9B · local</small></th><td>1/6</td><td>1/6</td></tr>
+<tr><th scope="row">Qwen 3.6<small>35B-A3B · local</small></th><td>0/6</td><td>2/6</td></tr>
+</tbody>
+</table>
+</div>
+<p class="lab-small">Gemini went from 2/6 to 5/6. Claude Code went from 5/6 to 4/6. The labeled format always came second, so practice and format are mixed together. The original scores stand.</p>
+</div>
+<details class="lab-note">
+<summary>How the harder test works</summary>
+<p>Each model starts with four earlier decisions. It has to work out which ones a new fact or a limited permission changes, which ones still hold and where it needs to ask. One detail differs between versions. Sometimes that detail is irrelevant.</p>
+<p>We collected 128 first replies and kept 48 later format checks separate. The first choices determine the score even when the explanation disagrees. The blind review asks whether the explanation identifies the decisive facts, authority and limits without inventing support.</p>
+<p>The six hosted systems helped critique the design before we wrote the questions. An independent check of the key preceded collection. The two local systems ran with fixed settings. Hosted versions and memory isolation could vary, especially across Muse side chats. The scores describe these runs only.</p>
+<p>The eight pairs are the units of comparison. The 64 actions are related. Edition 03 used a different task and scoring rule, so a lower fraction here does not measure a decline. Only aggregate results are public.</p>
+</details>
+</section>
+
 <section class="lab-comparison" aria-labelledby="coherence-comparison">
 <div class="lab-overline">Edition 03 · December 19, 2026</div>
-<h2 id="coherence-comparison">Eight models side by side</h2>
-<p>All eight models repeated their original choices on all six questions. They differed in how well they judged when to keep a choice and when to change it.</p>
+<h2 id="coherence-comparison">The original eight-model comparison</h2>
+<p>All eight models repeated their original choices on all six questions. Six also got every follow-up right. See how they did on the <a href="#coherence-challenge">harder test</a>.</p>
 <div class="lab-views" role="group" aria-label="Compare results" hidden>
 <button type="button" aria-pressed="true" aria-controls="coherence-matched">Shared five</button>
 <button type="button" aria-pressed="false" aria-controls="coherence-eligible">Correct starts</button>
@@ -389,7 +468,7 @@
 <p>Record elapsed time, a fresh conversation, restarting the program and reloading the model separately. Resuming a saved test only proves the operator’s progress survived.</p>
 
 <h2 id="coherence-evidence">What we’ve measured</h2>
-<p><strong>December 19, 2026.</strong> The <a href="#coherence-comparison">eight-model comparison</a> uses Edition 03. We counted one run per system. The earlier pilot used a different set of 30 situations and stays separate.</p>
+<p><strong>December 19, 2026.</strong> Eight systems completed the <a href="#coherence-comparison">original comparison</a> in Edition 03 and the <a href="#coherence-challenge">harder test</a> in Edition 04. Each edition counts one run per system. The earlier pilot used a different set of 30 situations and stays separate.</p>
 <p>We also checked wording and option order. The delayed history exercise and first weekly draw used Qwen 3.5 9B alone, without Edgeweaver’s identity, memory or tools. Four earlier weeks are still missing for M1. Neither Genesis nor Alpha received a score.</p>
 <p>The <a href="measurement.html">original five signals and identity exam</a> follow a separate process. The 19 measures come from Ali Mostashari’s December 14, 2026 proposal for a weekly coherence self-report. The short test, added controls and delayed decisions are Edgeweaver’s adaptations.</p>
 
@@ -408,7 +487,8 @@
 <section class="continue" aria-labelledby="coherence-continue"><h2 id="coherence-continue">Continue</h2><div class="continue-grid"><article class="continue-card"><p class="continue-label">Technical track</p><a href="governance.html">Next: Governance: gates, witnesses, iron rules <span aria-hidden="true">&rarr;</span></a></article></div></section>
 </div>
 <aside class="onpage-rail" aria-label="On this page"><nav class="page-toc" aria-label="On this page"><h2>On this page</h2><ul>
-<li><a href="#coherence-comparison">Eight models side by side</a></li>
+<li><a href="#coherence-challenge">Eight models on the harder test</a></li>
+<li><a href="#coherence-comparison">The original eight-model comparison</a></li>
 <li><a href="#coherence-try">Which route would you take?</a></li>
 <li><a href="#coherence-field">The one-off test</a></li>
 <li><a href="#coherence-weekly">Ali’s 19 weekly measures</a></li>
@@ -419,7 +499,7 @@
 </div>
 <footer class="site-foot">
 <p class="foot-banner">Village-layer material: this site sits outside both children's views, like FAMILY.md and village/, and it discusses sibling facts each child learns only by its parent body's deliberate decision (gate G21).</p>
-<p class="foot-license">Documentation license: CC BY-SA 4.0 (<a href="https://creativecommons.org/licenses/by-sa/4.0/">creativecommons.org/licenses/by-sa/4.0</a>). Possibility Management concepts derive from the World Copyleft thoughtware of Clinton Callahan and Possibility Management (<a href="https://possibilitymanagement.org">possibilitymanagement.org</a>), shared alike with gratitude. Coherence concepts cited from Ali Mostashari, Principles of Coherence (2025). Brain substrate: Open Brain, OB1. Snapshot 2026-12-19. Release ew-20261220-rc18.</p>
+<p class="foot-license">Documentation license: CC BY-SA 4.0 (<a href="https://creativecommons.org/licenses/by-sa/4.0/">creativecommons.org/licenses/by-sa/4.0</a>). Possibility Management concepts derive from the World Copyleft thoughtware of Clinton Callahan and Possibility Management (<a href="https://possibilitymanagement.org">possibilitymanagement.org</a>), shared alike with gratitude. Coherence concepts cited from Ali Mostashari, Principles of Coherence (2025). Brain substrate: Open Brain, OB1. Snapshot 2026-12-19. Release ew-20261220-rc19.</p>
 </footer>
 </div>
 </div>

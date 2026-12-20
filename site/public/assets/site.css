@@ -503,7 +503,7 @@ a.term { text-decoration-style: dotted; }
 .lab-comparison-view thead { background: var(--soft); font-size: 14px; }
 .lab-comparison-view small { display: block; margin-top: 1px; color: var(--mut); font-weight: 400; font-size: 13px; }
 .lab-comparison-view td { font-variant-numeric: tabular-nums; }
-.lab-comparison-view tr > :last-child { background: var(--accent-soft); color: var(--link); font-weight: 700; }
+.lab-comparison-view:not(.lab-breakdown) tr > :last-child { background: var(--accent-soft); color: var(--link); font-weight: 700; }
 .lab-comparison-view td::after {
   display: block; content: ""; height: 5px; border-radius: 4px;
   max-width: 80px; margin: 5px auto 0;

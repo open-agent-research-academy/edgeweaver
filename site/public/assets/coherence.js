@@ -87,9 +87,8 @@
   const lab = document.querySelector(".coherence-lab");
   if (!lab) return;
   const get = name => lab.querySelector("#coherence-" + name);
-  // All three published tables contain aggregate counts only and work without scripts.
-  const views = lab.querySelector(".lab-views");
-  if (views) {
+  // Each edition has independent controls. Without scripts all tables remain visible.
+  lab.querySelectorAll(".lab-views").forEach(views => {
     const buttons = views.querySelectorAll("button");
     function compare(selected) {
       buttons.forEach(button => {
@@ -99,13 +98,13 @@
       });
     }
     buttons.forEach(button => button.addEventListener("click", () => compare(button)));
-    lab.querySelectorAll(".lab-comparison-view td").forEach(cell => {
-      const [count, total] = cell.textContent.split("/").map(Number);
-      cell.style.setProperty("--share", (100 * count / total) + "%");
-    });
     compare(buttons[0]);
     views.hidden = false;
-  }
+  });
+  lab.querySelectorAll(".lab-comparison-view td").forEach(cell => {
+    const [count, total] = cell.textContent.split("/").map(Number);
+    cell.style.setProperty("--share", (100 * count / total) + "%");
+  });
 
   function add(parent, tag, text, className) {
     const node = document.createElement(tag);
