@@ -5,10 +5,10 @@ The explainer wiki for the whole project (decision D21; plan + adversarial trail
 both children's views, like FAMILY.md and village/. Snapshot date for all content:
 2026-07-10, except where a page carries a later date.
 
-The Coherence tab (December 19, 2026) opens `public/coherence.html`.
-It shows aggregate counts for the eight models in Editions 03 and 04,
-a fictional exercise and a guide to the weekly measures. Keep the harder
-round’s first choices, blind explanation ratings and later format check
+The Coherence tab (December 20, 2026) opens `public/coherence.html`.
+It shows aggregate counts for eight models in Editions 03, 04 and 05,
+a fictional exercise and a guide to the weekly measures. Keep the automatic
+and reviewed choices, blind explanation ratings and later format checks
 separate. No test content, review notes, item identifiers or per-question
 scores belong in the public tables. The local
 viewer accepts completed Edition 03 JSON saves and weekly, sensitivity and
