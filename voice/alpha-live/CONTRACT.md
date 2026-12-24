@@ -1,0 +1,148 @@
+# Alpha Live: the contract between the pieces
+
+One Node server on this machine, one browser page, one being. This file is the seam between the
+parts. Change it only together with every file that names it.
+
+```
+ browser page (web/)                               server (this folder)
+ ----------------------------------------------    ------------------------------------------------
+ mic  -> audio/mic.js ---- PCM16 16 kHz ---------> lib/ears.mjs     Deepgram, live transcript + turns
+ captions, controls  <---- JSON events ----------- lib/conversation.mjs  who speaks when, barge-in, deep lane
+ audio/player.js     <---- PCM16 24 kHz ---------- lib/mouth.mjs    text -> speech, streaming
+ performer.js + lipsync.js -> FaceState            lib/minds.mjs    talker + thinker (Claude, on the plan)
+ faces/<id>/index.js draws FaceState               lib/brain.mjs    identity, recall, the episode
+```
+
+## 1. Browser <-> server, one WebSocket at `/ws`
+
+Browser to server. Binary frames are microphone audio: PCM16 little-endian, mono, 16 kHz, 20 to
+40 ms each, sent continuously while the mic is open (also while the being speaks: that is what
+makes it full duplex). JSON messages:
+
+| type | fields | meaning |
+|---|---|---|
+| `start` | `offRecord` bool, `memory` | begin a conversation; `offRecord: true` turns memory writing and the local log off for it; `memory` is the mode the person was shown, and the server refuses if it is no longer that |
+| `text` | `text` | a typed turn, same path as speech |
+| `deeper` | `text` optional | think deeper about the last thing (or about `text`) |
+| `interrupt` | | stop speaking now (button or Esc) |
+| `playback` | `utt`, `playedMs`, `done` | what has actually left the speaker; sent every 250 ms while playing and once with `done: true` |
+| `voice` | `id` | speak with another voice from the next reply on |
+| `face` | `id` | remember this face for next time |
+| `end` | | end the conversation (the being then writes its own memory of it) |
+
+Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utterance number
+(uint32 LE), the rest PCM16 LE mono 24 kHz. JSON events:
+
+| type | fields | meaning |
+|---|---|---|
+| `hello` | `version, being, speaker, note, memory { mode, text }, voice, voices[], minds, face, faces[], live, offRecord` | sent on connect; `live` means a talk is already going on (turn and utterance numbers restart at 1 with every talk) |
+| `ready` | | ears are open, start talking |
+| `state` | `state` = `idle` `listening` `thinking` `speaking` | what the being is doing |
+| `hearing` | `on` bool | the person's voice is present right now |
+| `user` | `turn, text, final` | live transcript of the person; replaces earlier text of the same `turn` |
+| `say` | `utt, turn, lane, text` | a sentence about to be spoken; `lane` = `talk` or `deep` |
+| `words` | `utt, words: [{w, s, e}]` | word times in ms from the start of the utterance's audio |
+| `say-end` | `utt` | all audio of that utterance has been sent |
+| `stop` | `reason` | drop queued audio at once (barge-in) |
+| `duck` | `on` bool | lower the voice while a possible interruption is judged |
+| `heard` | `turn, text, cut` | what was actually spoken aloud in that turn; `cut: true` if interrupted |
+| `deep` | `state` = `start` `ready` `delivered` `dropped`, `question`, `text` when ready | the deeper thinking lane |
+| `timing` | `replyMs, mindMs, voiceMs` | end of the person's speech to first sound, and its parts |
+| `saved` | `ok, mode, note` | the memory was written and read back, or why not |
+| `ended` | | conversation closed |
+| `error` | `error` | plain-language problem |
+
+## 2. A face
+
+A face is a folder with an `index.js` that is a plain ES module. It may import `three` and
+`three/addons/...` (import map, served locally: nothing loads from a CDN) and files beside it.
+
+```js
+export const meta = { id: "testweaver", name: "Test ring", note: "one line about this face" };
+export async function createFace(canvas, { quality /* 'high' | 'medium' | 'low' */, seed }) {
+  return {
+    resize(width, height, dpr) {},   // CSS pixels and device pixel ratio
+    render(t, dt, s) {},             // draw one frame; t, dt in seconds; s is a FaceState
+    info() { return { strands, drawCalls, triangles }; },
+    dispose() {},
+  };
+}
+```
+
+The host owns the clock and calls `render` once per animation frame. A face never starts its own
+loop, never opens the network, and gives the same picture for the same `t`, `s` and `seed`.
+
+`FaceState` (the performer has already eased these; draw them, do not re-time them):
+
+| field | range | meaning |
+|---|---|---|
+| `mode` | `idle listening thinking speaking` | the label; prefer the numbers below for motion |
+| `listen` | 0..1 | attending to the person, 1 while they talk |
+| `userLevel` | 0..1 | the person's live loudness (fast) |
+| `think` | 0..1 | a reply is forming |
+| `deep` | 0..1 | the deeper lane is at work; can be 1 while also talking or listening |
+| `speak` | 0..1 | the being's voice is sounding |
+| `mouth.open` | 0..1 | how far the mouth is parted |
+| `mouth.wide` | -1..1 | -1 rounded and narrow (oo), +1 spread (ee) |
+| `mouth.press` | 0..1 | lips pressed together (m, b, p); wins over `open` |
+| `mouth.glow` | 0..1 | light behind the mouth; pulses on each word |
+| `gaze.x`, `gaze.y` | -1..1 | where the eyes look; 0,0 is at the person; +x is the viewer's right, +y is up |
+| `blink` | 0..1 | 1 is closed |
+| `soften` | 0..1 | the eyes soften, as in a smile or tenderness |
+| `head.yaw`, `head.pitch`, `head.roll` | radians, small | +yaw turns toward the viewer's right, +pitch looks up, +roll tilts the crown toward the viewer's right |
+| `lean` | 0..1 | leaning in toward the person |
+| `breath` | 0..1 | breathing, 1 is a full breath in |
+| `warmth`, `energy` | 0..1 | mood |
+
+## 3. Server modules
+
+```js
+// lib/ears.mjs
+createEars({ apiKey, sampleRate: 16000, keyterms: [], on: {
+  open(), interim(text), start(), eager(text, confidence), resumed(), end(text, confidence), error(err), close() } })
+  -> { write(pcmBuffer), close() }
+
+// lib/mouth.mjs
+await createMouth({ env, engine, voice })          // engine: 'cartesia' | 'elevenlabs' | 'openai'
+  -> { engine, voice, voices(), setVoice(id), utterance({ onAudio(pcmBuffer), onWords([{ w, s, e }]), onDone(), onError(err) }), close() }
+     // utterance() -> { push(text), finish(), cancel() }   sentences pushed in order share one prosody context
+
+// lib/minds.mjs
+createMind({ model, effort, thinking, promptFile, cwd, onExit })
+  -> { ready /* promise */, ask(text, { onSentence(sentence, { first }), onTag(name, value), timeoutMs }) -> { done /* promise of full text */, cancel() }, close() }
+     // control tags look like [[name: value]]; they are never spoken and never passed to onSentence
+```
+
+`lib/brain.mjs`, `lib/being.mjs`, `lib/conversation.mjs` and `server.mjs` are the lead's.
+
+## 4. Browser modules
+
+```js
+// web/audio/mic.js        throws an Error whose message is plain language a person can act on
+await openMic({ deviceId, onFrame(arrayBuffer /* Int16, 16 kHz */), onEnded(reason) })
+  -> { level() /* 0..1, fast */, muted, setMuted(on), deviceLabel, close() }
+
+// web/audio/player.js
+await createPlayer({ onProgress({ utt, playedMs, done }) })
+  -> { context, resume(), enqueue(utt, int16Array /* 24 kHz */), end(utt), stop(fadeMs), duck(on), setVolume(v),
+       position() /* { utt, ms } leaving the speaker right now, or null */, close() }
+
+// web/lipsync.js          reads the audio before it is heard, so the mouth is on time
+createLipsync() -> { push(utt, int16Array /* 24 kHz */), words(utt, [{ w, s, e }]), at(utt, ms) /* { open, wide, press, glow } */, drop(utt) }
+
+// web/performer.js        turns events and sound into a FaceState
+createPerformer({ seed }) -> { event(message), update(t, dt, { mouth, userLevel, speaking }) /* FaceState */ }
+  // event() takes the server's JSON messages exactly as they arrive (state, hearing, user, say, words, stop, deep, saved ...)
+```
+
+`web/index.html`, `web/app.js` and `web/style.css` are the page: they own the WebSocket, the animation
+clock, the captions and the controls, and they load the face named in `hello.face`.
+
+## 5. House rules
+
+- Plain modern JavaScript, ES modules, no build step, no TypeScript, no framework, no CDN.
+- Keys are read from the repo's `.env.local` by `lib/env.mjs` only. Nothing prints, logs, copies or
+  sends a value from it.
+- This repository is public. No soul text, memory, prompt, recording or picture of a being goes in it.
+- Everything the being says aloud is the being's own words. The code never puts a phrase in its
+  mouth: no canned fillers, no "one moment".

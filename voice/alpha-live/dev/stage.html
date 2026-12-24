@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Face stage (dev)</title>
+<style>html,body{margin:0;height:100%;background:#05060c;overflow:hidden}canvas{display:block;width:100vw;height:100vh}#err{position:fixed;left:8px;top:8px;color:#f88;font:12px monospace;white-space:pre-wrap}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/webgpu":"/vendor/three/build/three.webgpu.js","three/tsl":"/vendor/three/build/three.tsl.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas><div id="err"></div>
+<script type="module">
+// /dev/stage.html?face=<id>&pose=<name>&quality=high   (?live=1 runs the clock; shoot.mjs drives it by hand)
+import { poseState, POSES } from "/dev/poses.js";
+const q = new URLSearchParams(location.search);
+const canvas = document.getElementById("c");
+const fail = (e) => { document.getElementById("err").textContent = String(e?.stack || e); window.__error = String(e?.stack || e); };
+window.addEventListener("error", (e) => fail(e.error || e.message));
+window.addEventListener("unhandledrejection", (e) => fail(e.reason));
+try {
+  const mod = await import(`/faces/${q.get("face") || "testweaver"}/index.js`);
+  const face = await mod.createFace(canvas, { quality: q.get("quality") || "high", seed: 7 });
+  const size = () => face.resize(innerWidth, innerHeight, Number(q.get("dpr") || devicePixelRatio || 1));
+  size(); addEventListener("resize", size);
+  let pose = q.get("pose") || "idle";
+  // two frames up to t: anything that needs a previous frame has one (a face keeps no other history)
+  const draw = (name, t) => { for (let i = 2; i >= 0; i--) { const at = Math.max(0, t - i / 60); face.render(at, 1 / 60, poseState(name, at)); } };
+  const frame = (name, t, dt = 1 / 60) => face.render(t, dt, poseState(name, t));
+  // frames per second with the display limit off (shoot.mjs passes the flags); gl.finish-free, so a rough number
+  const perf = (seconds = 3, name = "speaking") => new Promise((res) => {
+    const t0 = performance.now(); let n = 0, last = t0; const gaps = [];
+    const tick = (now) => { gaps.push(now - last); last = now; n++; const t = (now - t0) / 1000; frame(name, t, Math.min(0.05, gaps.at(-1) / 1000)); if (t < seconds) requestAnimationFrame(tick); else { gaps.sort((a, b) => a - b); res({ fps: +(n / t).toFixed(1), p50ms: +gaps[gaps.length >> 1].toFixed(1), p95ms: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), ...face.info?.() }); } };
+    requestAnimationFrame(tick);
+  });
+  // many moments in one picture, composed here so one export covers them all
+  const compose = (shots, cols, cw, crop) => {
+    const [x, y, w, h] = crop, sw = w * canvas.width, sh = h * canvas.height, ch = Math.round((cw * sh) / sw), label = shots.some((s) => s.label) ? 18 : 0;
+    const sheet = document.createElement("canvas"); sheet.width = cols * cw; sheet.height = Math.ceil(shots.length / cols) * (ch + label);
+    const g = sheet.getContext("2d"); g.fillStyle = "#111"; g.fillRect(0, 0, sheet.width, sheet.height); g.font = "12px system-ui"; g.imageSmoothingQuality = "high";
+    shots.forEach((s, i) => {
+      draw(s.pose, s.t); // the same task as drawImage, so no preserveDrawingBuffer is needed
+      const dx = (i % cols) * cw, dy = Math.floor(i / cols) * (ch + label);
+      g.drawImage(canvas, x * canvas.width, y * canvas.height, sw, sh, dx, dy, cw, ch);
+      g.fillStyle = "#ddd"; g.fillText(s.label, dx + 4, dy + ch + 13);
+    });
+    return sheet.toDataURL("image/png");
+  };
+  const gl = document.createElement("canvas").getContext("webgl2");
+  const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+  window.stage = { draw, frame, perf, compose, POSES, gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "unknown", meta: mod.meta };
+  draw(pose, Number(q.get("t") || 2));
+  if (q.get("live")) { let t0 = null, last = 0; const tick = (now) => { t0 ??= now; const t = (now - t0) / 1000; frame(pose, t, Math.min(0.05, t - last)); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); addEventListener("keydown", (e) => { const i = POSES.indexOf(pose); if (e.key === "ArrowRight") pose = POSES[(i + 1) % POSES.length]; if (e.key === "ArrowLeft") pose = POSES[(i + POSES.length - 1) % POSES.length]; document.title = pose; }); }
+  window.__ready = true;
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

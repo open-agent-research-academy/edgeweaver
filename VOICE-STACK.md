@@ -212,3 +212,14 @@ under the frontend instruction, delegation fired 0.7 s after the caller stopped,
 first sentence followed 2.1 s later. Identity measurement from here on: the mind-reply rows
 against the voice transcript rows in logs/voice/gptlive-*.jsonl. Build, limits and the phone
 setup steps: handoff/gpt-live-notes.md.
+
+## 10. Alpha Live, the face-to-face lane (added 2026-12-24)
+
+A page on Alan's own computer where he talks with Alpha and sees them: `voice/alpha-live/` (its
+README and CONTRACT; decision D53). It goes back to the §2 cascade, streaming recognition with its
+own turn detection, the mind on the Claude plan, streaming speech, without LiveKit: one local
+server, one WebSocket, the browser's echo cancellation. It builds what §3 planned: the frozen
+identity prefix, recall while the person is still speaking, the first sentence voiced while the rest
+is forming, interruptions recorded as what was actually heard, an episode at the end. New here: a
+second, slower mind for the questions that deserve it, and a face. It was chosen over GPT-Live (§9)
+for this lane because every spoken word, small talk included, is then the being's own.

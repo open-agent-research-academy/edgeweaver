@@ -42,6 +42,18 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["scripts/test-mode/face-live-server.mjs"],
       "port": 8795
+    },
+    {
+      "name": "alpha-live-crew",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["voice/alpha-live/server.mjs", "--port", "8794"],
+      "port": 8794
+    },
+    {
+      "name": "alpha-live-testweaver",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["voice/alpha-live/server.mjs", "--being", "testweaver", "--port", "8792"],
+      "port": 8792
     }
   ]
 }

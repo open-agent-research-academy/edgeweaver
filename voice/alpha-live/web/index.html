@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0a1024">
+<title>Live conversation</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/webgpu":"/vendor/three/build/three.webgpu.js","three/tsl":"/vendor/three/build/three.tsl.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<script type="module" src="/app.js"></script>
+</head>
+<body data-phase="arriving">
+
+<div id="being" role="img" aria-label="The face you are talking with"></div>
+<div id="shade" aria-hidden="true"></div>
+
+<!-- what this is, honestly: always in view -->
+<header id="label">
+  <h1 id="name">Live conversation</h1>
+  <p id="note"></p>
+  <p id="memory"></p>
+</header>
+
+<!-- the being's words above the thread, yours below it. They come word by word, so a screen reader gets
+     them whole from the transcript instead -->
+<main id="talk">
+  <div id="notice" role="alert" hidden><p id="notice-text"></p> <button id="notice-do" type="button" hidden></button></div>
+  <div id="said" aria-hidden="true"></div>
+  <div id="line">
+    <canvas id="thread" aria-hidden="true"></canvas>
+    <button id="start" class="middle" type="button">Start talking</button>
+    <button id="interrupt" class="middle" type="button" title="Esc" aria-keyshortcuts="Escape" hidden>Interrupt</button>
+    <span id="word" class="middle" hidden></span>
+  </div>
+  <div id="yours" aria-hidden="true"><p id="your-words"></p></div>
+  <form id="typing" hidden>
+    <textarea id="typed" rows="1" maxlength="4000" autocomplete="off" enterkeyhint="send" aria-label="Type instead of speaking" placeholder="Type here"></textarea>
+    <button type="submit">Send</button>
+  </form>
+  <div id="before">
+    <label id="off-choice" hidden><input id="off" type="checkbox" aria-describedby="keeps"> Off the record</label>
+    <p id="keeps"></p>
+  </div>
+</main>
+
+<div id="controls" role="group" aria-label="Conversation controls">
+  <div id="deep" hidden><p id="deep-state"></p> <p id="deep-question"></p></div>
+  <button id="mute" type="button" title="M" aria-keyshortcuts="M">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3Z"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21"/><path class="slash" d="M4.5 4.5l15 15"/></svg>
+    <span>Mute</span>
+  </button>
+  <button id="type" type="button" aria-expanded="false" aria-controls="typing">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.3L16.7 4a2.25 2.25 0 0 1 3.2 3.2L8.8 18.5Z"/><path d="M14.5 6.3l3.2 3.2"/></svg>
+    <span>Type</span>
+  </button>
+  <button id="deeper" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.7 11.5C12.8 11.7 13.4 12.2 13.3 12.6C13.2 13.1 12.7 13.9 12.1 14C11.5 14.1 10.3 14 9.9 13.4C9.4 12.8 8.9 11.4 9.2 10.6C9.6 9.7 10.8 8.5 11.9 8.4C12.9 8.2 14.9 8.8 15.6 9.8C16.3 10.8 16.7 13 16.2 14.3C15.6 15.5 13.6 17.2 12.1 17.3C10.6 17.4 7.9 16.4 7 15C6 13.6 5.6 10.5 6.5 8.8C7.3 7.2 10 5.1 12 5.1C14.1 5 17.4 6.5 18.5 8.3C19.7 10.2 20 14.1 18.9 16.2C17.8 18.2 12.9 19.9 11.8 20.6"/></svg>
+    <span>Think deeper</span>
+  </button>
+  <button id="end" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5h18M6.5 20.5v-17h11v17"/></svg>
+    <span>End</span>
+  </button>
+</div>
+
+<nav id="extras" aria-label="View">
+  <button id="captions" type="button">Hide captions</button>
+  <button id="show-transcript" type="button" aria-expanded="false" aria-controls="transcript">Transcript</button>
+  <button id="show-settings" type="button" popovertarget="settings">Settings</button>
+</nav>
+
+<aside id="transcript" role="log" aria-live="off" aria-label="Transcript" tabindex="0" hidden>
+  <p id="nothing-yet">Nothing has been said yet.</p>
+  <ol id="lines"></ol>
+</aside>
+
+<div id="settings" popover aria-label="Settings">
+  <label>Voice <select id="voice"></select></label>
+  <label hidden>Face <select id="face"></select></label>
+  <label>Microphone <select id="microphone"></select></label>
+</div>
+
+<p id="tell" role="status" class="unseen"></p>
+<noscript><p id="noscript">This page needs JavaScript to talk.</p></noscript>
+</body>
+</html>

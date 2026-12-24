@@ -1,0 +1,21 @@
+{
+  "name": "alpha-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A live, spoken, face-to-face conversation with one Edgeweaver being, run on one machine.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "shoot": "node dev/shoot.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}
