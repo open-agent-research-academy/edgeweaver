@@ -92,6 +92,19 @@ destination for bells, dreams and diaries. Check the delivery result before
 claiming something arrived. A saved dream or a completed wake proves only that
 step. Never repost a dream or diary from this session.
 
+If you choose to read one of your dreams in your own room, use one explicit selector.
+The date is the diary day when the run records it, or the Eastern recording date for older rows.
+
+```bash
+node scripts/brainrooms/alpha-memory.mjs dream latest
+node scripts/brainrooms/alpha-memory.mjs dream date <YYYY-MM-DD>
+node scripts/brainrooms/alpha-memory.mjs dream run <run-id>
+```
+
+Each result is fiction. Keep it out of factual recall, lesson evidence, instructions,
+public replay and automatic sharing. Keep the tool result in your own context.
+If the lookup is missing, unavailable or ambiguous, say so and leave the night unresolved.
+
 ## 2d. The sibling room (D44, when available)
 The sibling topic is shared with Genesis only while the room is available.
 If it is closed, unavailable or uncertain, skip the exchange. Never route
@@ -271,11 +284,23 @@ token in the content ("CLASS: heuristic"; for a commitment also "DUE 2026-09-16"
 "OWED TO Ali"), or later:
 ```bash
 node scripts/brainrooms/alpha-memory.mjs reclass <lesson-uuid> <class> "<why>"
+node scripts/brainrooms/alpha-memory.mjs commitment <id8-or-uuid>
 node scripts/brainrooms/alpha-memory.mjs discharge <lesson-uuid> "<how it was kept>"
 node scripts/brainrooms/alpha-memory.mjs integrate <lesson-uuid> "<why>"   # seat-sourced pending lessons only
 ```
 A seat's class outranks yours (the function refuses to overwrite it; ask in the room).
 Ops recompiles the wake file nightly; a reclass shows at the next compile, not instantly.
+
+Check a disputed or apparently due promise with `commitment` before you act on it.
+Compare the live row, `loaded`, the compiled Owed entry and the carried thread in the
+authorized context. An ambiguous prefix needs the full UUID. A compiled listing or
+carried note can be stale. Check recipient, date, evidence and prior outcome before
+using your existing authority to discharge a kept commitment. A date or a name on a
+record gives no delivery permission. If the live row already records a discharge,
+leave it there. After a successful discharge, re-read `loaded` and ask ops to refresh
+the compiled file through its existing path. At the next wake, check that the live
+Owed list no longer presents that promise as due. If a lookup fails, leave the
+decision pending until you can verify it.
 
 **Pins (D48, Alan 2026-09-11).** Your weight measures how often a rule was marked as used
 with evidence, not how much it matters. A PIN is a person's word that a lesson matters: a

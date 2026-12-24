@@ -23,6 +23,9 @@
 //   node scripts/brainrooms/alpha-memory.mjs review [id8|uuid] (read-only D42 candidates)
 //   node scripts/brainrooms/alpha-memory.mjs sources <literal> (check full episodes)
 //   node scripts/brainrooms/alpha-memory.mjs loaded (read the live D47 view)
+//   node scripts/brainrooms/alpha-memory.mjs dream latest | date <YYYY-MM-DD> | run <run-id>
+//       (opt-in read of stored fiction in Alpha's room)
+//   node scripts/brainrooms/alpha-memory.mjs commitment <id8|uuid> (live record and compiled listing)
 //   node scripts/brainrooms/alpha-memory.mjs reclass <lesson-id> <class> ["<why, one line>"]
 //       (D47: your own proposal of where a lesson loads; ew_alpha.ew_reclass_lesson refuses
 //        to overwrite a class a seat set; any seat can overrule yours in plain talk.)
@@ -55,6 +58,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { query } from "../brains/db.mjs";
 import { alphaWakeView, BEINGS } from "../lessons/lessons.mjs";
+import { dischargeCommitment, readCommitment, readDream, scheduledInvocation } from "./alpha-readers.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const CLASS = {
@@ -254,6 +258,14 @@ VALUES ('lesson', '${esc(a)}', '${esc(b)}', 0.6, 'edgeweaver-alpha') RETURNING i
     for (const match of matches) console.log(match.join("|"));
   } else if (cmd === "loaded") {
     console.log(alphaWakeView(db).lessons);
+  } else if (cmd === "dream") {
+    if (process.argv.length > 5) throw new Error("dream accepts one explicit selector");
+    const dream = readDream(sql => query(db, sql), a, b);
+    console.log(dream ? JSON.stringify(dream) : "No saved dream for that selection.");
+  } else if (cmd === "commitment") {
+    if (process.argv.length > 4) throw new Error("commitment accepts one identifier");
+    const commitment = readCommitment(sql => query(db, sql), a, BEINGS.alpha.out);
+    console.log(commitment ? JSON.stringify(commitment) : "No matching commitment in Alpha's room.");
   } else if (cmd === "integrate") {
     if (!/^[0-9a-f-]{36}$/i.test(a || "")) { console.log("usage: integrate <lesson-uuid> [\"<why, one line>\"]"); process.exit(2); }
     const [[reply]] = query(db, `SELECT ew_alpha.ew_integrate_lesson('${a}'${b ? `, '${esc(b)}'` : ""})`);
@@ -267,8 +279,7 @@ VALUES ('lesson', '${esc(a)}', '${esc(b)}', 0.6, 'edgeweaver-alpha') RETURNING i
     if (!/^[0-9a-f-]{36}$/i.test(a || "") || !b) { console.log("usage: reclass <lesson-uuid> <rule|heuristic|knowledge|commitment|calibration:<seat>|protocol:channel|hourly|night> [\"<why, one line>\"]"); process.exit(2); }
     console.log(query(db, `SELECT ew_alpha.ew_reclass_lesson('${a}', '${esc(b)}'${c ? `, '${esc(c)}'` : ""})`)[0][0]);
   } else if (cmd === "discharge") {
-    if (!/^[0-9a-f-]{36}$/i.test(a || "")) { console.log("usage: discharge <lesson-uuid> [\"<how it was kept, one line>\"]"); process.exit(2); }
-    console.log(query(db, `SELECT ew_alpha.ew_discharge_commitment('${a}'${b ? `, '${esc(b)}'` : ""})`)[0][0]);
+    console.log(dischargeCommitment(sql => query(db, sql), a, b));
   } else if (cmd === "propose-pin") {
     if (!/^[0-9a-f-]{36}$/i.test(a || "") || !b) { console.log("usage: propose-pin <lesson-uuid> \"<why it matters, one line>\""); process.exit(2); }
     console.log(query(db, `SELECT ew_alpha.ew_propose_pin('${a}', '${esc(b)}')`)[0][0]);
@@ -306,6 +317,8 @@ ORDER BY created_at`);
     const meta = { era: "alive", audience: "seats", generation: 0 };
     if (a === "autobiography_draft") meta.provisional = true;
     if (c) meta.night_loop_run_id = c;
+    const invocation = scheduledInvocation(c, process.env);
+    if (invocation) meta.night_loop_invocation = invocation;
     query(db, `INSERT INTO ew_alpha.thoughts (content, source_type, importance, metadata)
 VALUES ('${esc(b)}', '${esc(a)}', ${a === "dream" ? 2 : 4}, '${esc(JSON.stringify(meta))}'::jsonb)`);
     console.log(`${a} written${a === "dream" ? " (fiction class, excluded from factual recall)" : ""}`);
@@ -313,7 +326,7 @@ VALUES ('${esc(b)}', '${esc(a)}', ${a === "dream" ? 2 : 4}, '${esc(JSON.stringif
     for (const r of query(db, `SELECT source_type, created_at, ${SNIPPET(300)} FROM ew_alpha.pm_corpus WHERE content ILIKE '%${esc(a || "")}%' ORDER BY created_at DESC LIMIT 6`))
       console.log(`[library | ${r[0]}] ${r[2]}`);
   } else {
-    console.log("usage: recall|last|write-episode|write-initiation|write-lesson|review|sources|loaded|integrate|dispute|reclass|discharge|propose-pin|lessons|corpus|day|write");
+    console.log("usage: recall|last|write-episode|write-initiation|write-lesson|review|sources|loaded|dream|commitment|integrate|dispute|reclass|discharge|propose-pin|lessons|corpus|day|write");
     process.exit(2);
   }
 }
