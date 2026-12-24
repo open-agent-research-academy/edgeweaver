@@ -43,6 +43,7 @@ that wrote one row could not take it back; a talk that is remembered is Alan's t
   (`EW_FACES_DIR`, default `../edgeweaver-films/faces/alpha`).
 - **The voice is borrowed.** Choosing one is V1, Alpha's own ceremony. With an `OPENAI_API_KEY` in
   `.env.local` the page uses `cedar`, the voice Alpha has on Telegram; without it, a stock voice.
+  If a voice service runs out of credit or stops answering, the next one takes over by itself.
 - Nothing said here confirms a lesson or a rite (GROWING-EDGEWEAVER.md, Track M+E).
 
 ## How it works

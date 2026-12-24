@@ -18,7 +18,7 @@ import { createEars } from "./lib/ears.mjs";
 import { loadEnv } from "./lib/env.mjs";
 import { createMind } from "./lib/minds.mjs";
 import { createMouth } from "./lib/mouth.mjs";
-import { listFaces, ROOT, serveStatic } from "./lib/static.mjs";
+import { faces, listFaces, ROOT, serveStatic } from "./lib/static.mjs";
 
 const VERSION = "0.1";
 const flag = (n) => process.argv.includes(`--${n}`);
@@ -43,11 +43,29 @@ clock.span = (a, b) => `${ymd(a)}, ${hm(a)} to ${hm(b)}, live conversation, face
 const SETTINGS = join(RUNTIME, "settings.json");
 mkdirSync(RUNTIME, { recursive: true });
 const settings = existsSync(SETTINGS) ? JSON.parse(readFileSync(SETTINGS, "utf8")) : {};
-const keep = (k, v) => { settings[k] = v; writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); };
+const keep = (k, v) => { settings[k] = v; if (REMEMBER) writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); }; // a crew check leaves Alan's choices alone
+
+if (existsSync(join(RUNTIME, "faces"))) faces.dir = join(RUNTIME, "faces"); // a settled copy, so work on the drafts never disturbs a talk
 
 // ---- the parts that outlive one conversation ----
-const engine = env.EW_LIVE_VOICE_ENGINE || (env.OPENAI_API_KEY ? "openai" : "cartesia");
-const mouth = await createMouth({ env, engine, voice: env.EW_LIVE_VOICE || settings.voice });
+// A voice service can be out of credit or down: take the next one that answers. With none, Alpha still answers in writing.
+const refused = new Set();
+async function openMouth() {
+  const usual = env.EW_LIVE_VOICE || settings.voice;
+  if (usual && !refused.size) try { return await createMouth({ env, voice: usual, engine: env.EW_LIVE_VOICE_ENGINE }); } catch (e) { say(`the chosen voice cannot speak now: ${e.message}`); }
+  for (const engine of new Set([env.EW_LIVE_VOICE_ENGINE, env.OPENAI_API_KEY && "openai", "deepgram", "cartesia", "elevenlabs"].filter((e) => e && !refused.has(e)))) {
+    try { return await createMouth({ env, engine }); } catch (e) { refused.add(engine); say(`no voice from ${engine}: ${e.message}`); }
+  }
+  return { engine: "none", voice: "none", voices: () => [], setVoice: async () => { throw new Error("no voice service answers"); }, utterance: ({ onError }) => { setImmediate(() => onError(new Error("no voice service answers"))); return { push() {}, finish() {}, cancel() {} }; }, close() {} };
+}
+let mouth = await openMouth(), changing = null;
+const voiceFailed = () => (changing ??= (async () => {
+  refused.add(mouth.engine);
+  const old = mouth; mouth = await openMouth(); old.close();
+  if (conv) conv.mouth = mouth;
+  say(`the voice is now ${mouth.engine}:${mouth.voice}`);
+  if (mouth.engine !== "none") toPage({ type: "error", error: "That voice service stopped answering, so another borrowed voice takes over from here." });
+})().finally(() => { changing = null; }));
 const brain = await createBrain({ being: WHO, mode: WHO === "testweaver" ? "off" : REMEMBER ? "live" : "recall", tz: TZ, soulDir: SOUL_DIR, log: (t, d) => say(t, d?.error || "") });
 // The thinker is the model the being thinks with elsewhere. The talker has to begin within about a second:
 // measured 24 December 2026 with the full identity loaded, first sentence after a turn: Opus 5.6 median 1.4 s,
@@ -112,7 +130,7 @@ async function start({ offRecord, memory }) {
     const m = minds; minds = null;
     const [orientation, recent] = await Promise.all([brain.orient().catch(() => ""), brain.recent(6).catch(() => ""), m.ready]);
     const stamp = `${ymd()}-${hm().replace(":", "")}-${String(Date.now()).slice(-4)}`;
-    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), onIdle: finish, logFile: offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`) });
+    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), onIdle: finish, onVoiceFailed: voiceFailed, logFile: offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`) });
     openEars();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
     await c.start({ orientation, recent });

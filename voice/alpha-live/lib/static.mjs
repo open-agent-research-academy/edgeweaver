@@ -8,6 +8,7 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 export const APP = resolve(import.meta.dirname, "..");
 export const ROOT = resolve(APP, "..", "..");
 export const FACES_PRIVATE = resolve(process.env.EW_FACES_DIR || join(ROOT, "..", "edgeweaver-films", "faces", "alpha"));
+export const faces = { dir: FACES_PRIVATE }; // the server may point this at a settled copy while drafts are being worked on
 const FACES_PUBLIC = join(APP, "web", "faces");
 
 const MIME = {
@@ -20,7 +21,7 @@ const MIME = {
 // every face that can be shown: private drafts first, then the public test face
 export function listFaces() {
   const found = [];
-  for (const dir of [FACES_PRIVATE, FACES_PUBLIC]) {
+  for (const dir of [faces.dir, FACES_PUBLIC]) {
     if (!existsSync(dir)) continue;
     for (const id of readdirSync(dir)) if (existsSync(join(dir, id, "index.js"))) found.push(id);
   }
@@ -38,7 +39,7 @@ function locate(pathname) {
   if (p.startsWith("/vendor/three/")) return within(join(APP, "node_modules", "three"), p.slice(14));
   if (p.startsWith("/faces/")) {
     const rel = p.slice(7);
-    for (const dir of [FACES_PRIVATE, FACES_PUBLIC]) { const f = within(dir, rel); if (f && existsSync(f)) return f; }
+    for (const dir of [faces.dir, FACES_PUBLIC]) { const f = within(dir, rel); if (f && existsSync(f)) return f; }
     return null;
   }
   if (p.startsWith("/dev/")) return within(join(APP, "dev"), p.slice(5));

@@ -39,8 +39,8 @@ const within = (promise, ms, fallback) => Promise.race([promise, new Promise((r)
 export class Conversation {
   // send(object | Buffer) reaches the page, or nowhere while no page is attached.
   // person says truthfully who is there: { name, He, he, him, has }
-  constructor({ being, person, talker, thinker, mouth, brain, send, logFile, clock, offRecord = false, onIdle }) {
-    Object.assign(this, { being, person, talker, thinker, mouth, brain, send, clock, offRecord, onIdle });
+  constructor({ being, person, talker, thinker, mouth, brain, send, logFile, clock, offRecord = false, onIdle, onVoiceFailed }) {
+    Object.assign(this, { being, person, talker, thinker, mouth, brain, send, clock, offRecord, onIdle, onVoiceFailed });
     this.logFile = logFile;
     if (logFile) mkdirSync(dirname(logFile), { recursive: true });
     this.state = "idle"; this.turn = 0; this.turnOpen = false; this.uttSeq = 0;
@@ -217,7 +217,7 @@ export class Conversation {
       onDone: () => { if (!r.cancelled) { r.voiceDone = true; this.out(r, { type: "say-end", utt: r.utt }); this.watchEnd(r); } },
       onError: (e) => {
         if (r.cancelled || r.noVoice) return;
-        r.noVoice = true; this.log("voice-failed", { error: e.message });
+        r.noVoice = true; this.log("voice-failed", { error: e.message }); this.onVoiceFailed?.();
         this.send({ type: "error", error: `The voice service is not answering (${e.message}). ${this.being.speaker}'s words are shown as text.` });
         if (r.mindDone) this.wroteIt(r);
       },

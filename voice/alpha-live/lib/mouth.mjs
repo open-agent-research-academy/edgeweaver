@@ -10,7 +10,7 @@
 //                                                             so read mouth.engine and mouth.voice when needed
 //   clean(text)                                               the text as it will be said; onWords gives these words
 //
-// Cartesia and ElevenLabs speak over a WebSocket. Every utterance has a socket to itself, taken from a spare
+// Deepgram, Cartesia and ElevenLabs speak over a WebSocket. Every utterance has a socket to itself, taken from a spare
 // that is already open: the first sound costs one round trip, and hanging up is a complete cancel (the only
 // one ElevenLabs has). OpenAI is plain HTTP, one request per sentence, and has no word times.
 import WebSocket from "ws";
@@ -26,16 +26,36 @@ const sample = (v) => Math.max(-32768, Math.min(32767, Math.round(v)));
 // vendor's last day for a voice.
 const VOICES = [
   { id: "cedar", name: "Cedar", engine: "openai", note: "the usual voice", usual: true, until: "2027-01-05" },
+  { id: "aura-2-harmonia-en", name: "Harmonia", engine: "deepgram", note: "calm and close, in the middle", gain: 1.39 },
+  { id: "aura-2-cora-en", name: "Cora", engine: "deepgram", note: "smooth and caring, a little higher", gain: 1.19 },
+  { id: "aura-2-odysseus-en", name: "Odysseus", engine: "deepgram", note: "calm and comfortable, a little lower", gain: 1.03 },
   { id: "8d7d11ff-d985-48a2-a737-1da0b6fedc8b", name: "Ronan", engine: "cartesia", note: "warm and easygoing, right in the middle", gain: 1.35 },
-  { id: "0834f3df-e650-4766-a20c-5a93a43aa6e3", name: "Leo", engine: "cartesia", note: "friendly and at ease, the nearest to Cedar", gain: 1.4 },
   { id: "9329fbdb-e285-4fba-95ec-592e15f14476", name: "Rory", engine: "cartesia", note: "calm and nurturing, low but light", gain: 0.9 },
   { id: "83ae58a1-7e97-4b94-b03f-e4cc0a10d8af", name: "Eden", engine: "cartesia", note: "clear and simple, listed as gender-neutral", gain: 0.5 },
-  { id: "63927f41-9616-4ac2-89cf-f3afa346e0ef", name: "Selene", engine: "cartesia", note: "gentle and serene, a little higher", gain: 0.63 },
-  { id: "6fbca103-0f7f-4e49-97ed-49a53b4f3534", name: "Maxine", engine: "cartesia", note: "smooth and laid-back, higher", gain: 0.87 },
   { id: "SAz9YHcvj6GT2YYXdXww", name: "River", engine: "elevenlabs", note: "relaxed and neutral, higher; gone after December 31", gain: 1.3, until: "2026-12-31" },
 ];
 
+// Deepgram sends no word times. A sentence's own letters say well enough where its words fall, and the sound that
+// has really arrived keeps the guess honest: no word is announced before it, or past its end.
+const guess = (text) => { let at = 90; return text.split(/\s+/).map((w) => { const s = at, e = s + 62 * w.replace(/[^\p{L}\p{N}]/gu, "").length + 40; at = e + (/[.!?…]$/.test(w) ? 380 : /[,;:]$/.test(w) ? 180 : 12); return { w, s, e }; }); };
+
 const ENGINES = {
+  deepgram: {
+    name: "Deepgram", key: "DEEPGRAM_API_KEY", perVoice: true,
+    url: (voice) => `wss://api.deepgram.com/v1/speak?model=${voice}&encoding=linear16&sample_rate=24000&mip_opt_out=true`, // not kept, not trained on
+    headers: (key) => ({ Authorization: `Token ${key}` }),
+    say: (voice, text, memo) => { (memo.queue ||= []).push(text); return [{ type: "Speak", text: text + " " }, { type: "Flush" }]; },
+    cancel: { type: "Clear" },
+    sound(pcm, to, memo) {
+      if (!memo.going) { memo.going = true; to.clockRestarts(); to.words(guess(memo.queue[0] || "")); }
+      to.sound(pcm);
+    },
+    read(m, to, memo) {
+      if (m.type === "Flushed") { memo.queue.shift(); memo.going = false; to.sentenceDone(); }
+      else if (m.type === "Error" || m.err_msg) to.failed(`Deepgram: ${m.description || m.err_msg || m.err_code}`);
+    },
+  },
+
   cartesia: {
     name: "Cartesia", key: "CARTESIA_API_KEY",
     url: "wss://api.cartesia.ai/tts/websocket?cartesia_version=2026-08-14",
@@ -203,13 +223,13 @@ function speak(takeLine, gain, on, onOver) {
 
 // A WebSocket to one vendor. While it waits as a spare, `gone` hears of its loss; in use, `to` does.
 function socketLine(engine, key, voice) {
-  const ws = new WebSocket(engine.url, { headers: engine.headers(key), perMessageDeflate: false, handshakeTimeout: 5000 });
+  const ws = new WebSocket(typeof engine.url === "function" ? engine.url(voice) : engine.url, { headers: engine.headers(key), perMessageDeflate: false, handshakeTimeout: 5000 });
   const early = [], memo = {};
   let why = "", answered = true, beat = null;
   const send = (o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); else early.push(o); };
   const line = {
     voice, patience: 3000, to: null, gone: null,
-    say: (text) => send(engine.say(line.voice, text)),
+    say: (text) => [engine.say(line.voice, text, memo)].flat().forEach(send),
     hangUp() {
       line.to = line.gone = null;
       if (engine.cancel) send(engine.cancel);
@@ -221,7 +241,7 @@ function socketLine(engine, key, voice) {
     }),
   };
   line.opened.catch(() => {});                         // only createMouth waits for it
-  ws.on("error", (e) => { why ||= /response: 40[13]/.test(e.message) ? `it refused ${engine.key}` : e.message; });
+  ws.on("error", (e) => { why ||= /response: 402/.test(e.message) ? "the account is out of credit" : /response: 40[13]/.test(e.message) ? `it refused ${engine.key}` : e.message; });
   ws.prependListener("close", (code, reason) => {
     clearInterval(beat); why ||= String(reason) || `the connection closed (${code})`;
     line.gone?.(); line.to?.lost(`${engine.name}: ${why}`);
@@ -236,7 +256,8 @@ function socketLine(engine, key, voice) {
     }, 10_000);
   });
   ws.on("pong", () => { answered = true; });
-  ws.on("message", (data) => {
+  ws.on("message", (data, binary) => {
+    if (binary) { if (line.to) engine.sound(data, line.to, memo); return; }
     const m = JSON.parse(data);
     if (line.to) engine.read(m, line.to, memo);
     else if (m.error) { why ||= m.message; ws.terminate(); }
@@ -247,7 +268,7 @@ function socketLine(engine, key, voice) {
 // Keeps one open socket in hand, so an utterance never waits for a connection.
 function socketSupply(engine, key) {
   let spare = null, voice = null, fails = 0, timer = null;
-  const fits = (v) => spare && (!engine.hello || spare.voice === v);  // ElevenLabs ties a socket to one voice
+  const fits = (v) => spare && (!(engine.hello || engine.perVoice) || spare.voice === v);  // ElevenLabs and Deepgram tie a socket to one voice
   const warm = (v) => {
     voice = v; clearTimeout(timer);
     if (fits(v)) return spare.opened;
