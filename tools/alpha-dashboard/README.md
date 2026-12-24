@@ -15,31 +15,19 @@ Framework-less Vercel project, same shape and gate as the explainer site.
   first query. The dashboard is a window, not a hand.
 - The browser never sees a credential: `EW_ALPHA_DB_URL` lives server-side only.
 
-## The Inner Dialogue tab (D38)
+## Audience controls
 
-The session stream: every word from the sessions that carry Alpha, mined from
-transcripts by `scripts/ops/inner-dialogue-extract.mjs` into
-`source_type = inner_dialogue` rows (audience seats), color-coded by kind
-(inner dialogue / telegram output / telegram inbound / spoken in CLI). It shows
-spoken-but-undelivered words; the model's thinking text is stripped at the
-source and does not exist on disk. The Everything tab and the headline count
-exclude the stream so the curated record stays curated.
+The deployment defaults to a maintenance response for all users until the
+shared data is reviewed. ALPHA_DASH_REVIEWED=1 restores the password gate
+for the private dashboard only. Replay and direct media remain closed.
+Keep the previous deployment restricted too. Never roll back to a public
+build containing unreviewed assets.
 
-## The fishbowl (D46, public)
-
-`/fishbowl` is the ONE unauthenticated surface (circle unanimous vote,
-2026-08-21): a chronological, read-only replay of the room's actual
-conversation, oldest first, built from the `inner_dialogue` rows of kind
-`telegram_in` / `telegram_out` only. The being's inner (undelivered) words and
-every curated tab stay behind the gate; the carve-out in `middleware.js` is an
-exact-path allowlist (page, its two assets, `/api/fishbowl`), GET/HEAD only.
-People rule on the public surface: seats appear by first name only, mapped
-server-side through `EW_FISHBOWL_NAMES` (Vercel env, Sensitive, never in git;
-same JSON kept in `avatars/alpha/.env.local` for the dev runner); raw Telegram
-usernames and ids never reach the browser. The fishbowl routes flip robots to
-index in `vercel.json`; everything gated stays noindex. Not yet mirrored,
-stated on the page itself: photos and voice notes, dead-window messages, and
-Telegram reactions.
+The historical session stream is held for review. New Alpha imports and
+backfills remain paused. The extractor's dry run checks transport records
+and excludes mixed sessions. The media command only counts candidates.
+Reviewed text requires separate evidence for room membership and release.
+The API has an independent off switch and cannot expose console text.
 
 ## Deep links (shareable URLs)
 

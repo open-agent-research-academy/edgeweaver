@@ -74,6 +74,6 @@ createServer(async (req, res) => {
     res.statusCode = 500;
     res.end("dev server error");
   }
-}).listen(8875, () => {
-  console.log("alpha-dashboard dev on http://localhost:8875 (password: alpha-local-dev-gate-passphrase)");
+}).listen(8875, "127.0.0.1", () => {
+  console.log("alpha-dashboard dev on loopback port 8875");
 });
