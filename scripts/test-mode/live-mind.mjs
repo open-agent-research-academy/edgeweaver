@@ -4,6 +4,8 @@
 // emitted SENTENCE BY SENTENCE so TTS can start on sentence one while the rest generates.
 // Latency levers (measured 2026-07-07, warm turns): --tools none + custom system prompt shrink the
 // prompt ~22k -> ~360 tokens; MAX_THINKING_TOKENS=0 removes the think-before-speak delay.
+// --strict-mcp-config (2026-10-24): skips user MCP servers and plugin servers (the telegram plugin
+// cost ~7 s of cold start and would start a poller on the default bot); 16.0 s -> 9.0 s measured.
 // v2 (2026-07-08): real FIFO turn queue, true interrupt (control_request) so a barged turn frees
 // the session immediately instead of silently blocking the next question, error results surface
 // as rejections instead of empty silence, and a per-turn watchdog timeout.
@@ -16,8 +18,8 @@
 // prompt (soul files) goes in by FILE (opts.systemPromptFile): Windows caps a command line at
 // about 32k characters. opts.isolate=false restores the old behaviour.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { randomUUID, createHash } from "node:crypto";
+import { existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveClaude } from "../../voice/claude-backend.mjs";
@@ -49,7 +51,7 @@ export class LiveMind {
       "--tools", "none",
     ];
     if (this.opts.systemPromptFile) args.push("--system-prompt-file", this.opts.systemPromptFile);
-    else args.push("--system-prompt", this.systemPrompt);
+    else args.push(...this.#systemPromptArgs());
     let cwd;
     if (this.opts.isolate) {
       args.push("--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands");
@@ -70,6 +72,15 @@ export class LiveMind {
     // warmup turn: pays the cold-start cost now so the first real turn is warm
     this.current = { warmup: true, resolve: () => {}, reject: () => {}, onSentence: () => {}, pending: "", full: "" };
     this.#send(this.opts.warmupText);
+  }
+
+  // A being's persona (soul files + lessons) outgrows Windows' ~32k command line: hand it over as a
+  // file in the OS temp dir, named by content hash so every mind with the same persona shares one.
+  #systemPromptArgs() {
+    if (this.systemPrompt.length < 8000) return ["--system-prompt", this.systemPrompt];
+    const file = join(tmpdir(), `ew-mind-${createHash("sha256").update(this.systemPrompt).digest("hex").slice(0, 16)}.txt`);
+    if (!existsSync(file)) writeFileSync(file, this.systemPrompt, "utf8");
+    return ["--system-prompt-file", file];
   }
 
   #send(text) {
@@ -113,7 +124,14 @@ export class LiveMind {
         while ((m = cur.pending.match(/^(.*?[.!?])(\s+|$)/s))) {
           const sentence = m[1].trim();
           cur.pending = cur.pending.slice(m[0].length);
-          if (sentence && !cur.warmup && !cur.interrupted) cur.onSentence(sentence);
+          if (sentence && !cur.warmup && !cur.interrupted) { cur.emitted = true; cur.onSentence(sentence); }
+        }
+        // firstClause (voice, 10-25): a turn's opening can go at its first comma, a few hundred ms
+        // before the sentence ends; later chunks stay whole sentences so the voice's phrasing holds
+        if (this.opts.firstClause && !cur.emitted && (m = cur.pending.match(/^(.{12,}?[,;:—])\s/s))) {
+          const clause = m[1].trim();
+          cur.pending = cur.pending.slice(m[0].length);
+          if (!cur.warmup && !cur.interrupted) { cur.emitted = true; cur.onSentence(clause); }
         }
       } else if (e.type === "result") {
         const failed = e.is_error || (e.subtype && e.subtype !== "success");

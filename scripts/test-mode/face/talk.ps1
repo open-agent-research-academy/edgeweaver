@@ -1,5 +1,5 @@
 # talk.ps1 - TEST MODE, one command: start the face renderer, start the conversation server, open the page.
-#   .\talk.ps1                 the mind is Genesis's soul files, read-only, no memory (decisions.md D51)
+#   .\talk.ps1                 the mind is Genesis's soul files, read-only, no memory (decisions.md D51-film)
 #   .\talk.ps1 -Testweaver     the mind is the throwaway test persona
 #   .\talk.ps1 -Avatar <name>  use another prepared face from the runtime folder's avatars\
 #   .\talk.ps1 -Stop           stop the renderer and the conversation server

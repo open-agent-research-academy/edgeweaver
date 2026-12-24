@@ -2,7 +2,7 @@
 
 A local, real-time talking face for the voice test harness: you talk, a mind answers, and a
 photoreal face on screen speaks the answer with its lips in sync. Built 2026-12-13 as a
-machinery test (decisions.md D51). It is not Edgeweaver's face or voice: the face is the film's
+machinery test (decisions.md D51-film). It is not Edgeweaver's face or voice: the face is the film's
 stand-in figure and the voice is a stock placeholder, and the page says so.
 
 ## What runs where
