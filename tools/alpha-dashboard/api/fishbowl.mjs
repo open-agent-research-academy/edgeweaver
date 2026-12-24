@@ -15,7 +15,7 @@ import { withRoom, params, fail } from "./_lib/db.mjs";
 function pub(res, code, obj) {
   res.statusCode = code;
   res.setHeader("content-type", "application/json; charset=utf-8");
-  res.setHeader("cache-control", "public, max-age=30");
+  res.setHeader("cache-control", "private, no-store");
   res.end(JSON.stringify(obj));
 }
 
@@ -29,6 +29,7 @@ function nameMap() {
 }
 
 export default async function handler(req, res) {
+  if (process.env.ALPHA_DASH_REVIEWED !== "1" || process.env.ALPHA_REPLAY_REVIEWED !== "1") return pub(res, 503, { error: "Replay paused" });
   if (req.method !== "GET") return pub(res, 405, { error: "GET only" });
   const p = params(req);
 
@@ -39,7 +40,9 @@ export default async function handler(req, res) {
   const where = [
     "t.metadata->>'audience' = 'seats'",
     "t.source_type = 'inner_dialogue'",
-    "t.metadata->>'kind' IN ('telegram_in','telegram_out','cli_in')",
+    "t.metadata->>'kind' IN ('telegram_in','telegram_out')",
+    "t.metadata->>'room_proof' = 'verified-room-v1'",
+    "t.metadata->>'release' = 'approved-public-v1'",
   ];
   const args = [];
   if (after) {

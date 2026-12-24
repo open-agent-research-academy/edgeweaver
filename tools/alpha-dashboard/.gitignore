@@ -2,3 +2,5 @@ node_modules
 .vercel
 .env*
 package-lock.json
+
+/public/media/

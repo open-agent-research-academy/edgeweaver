@@ -8,7 +8,7 @@
 // rows are invisible by construction (fail closed), not filtered client-side.
 import pg from "pg";
 
-export const SEATS_ONLY = "t.metadata->>'audience' = 'seats'";
+export const SEATS_ONLY = "(t.metadata->>'audience' = 'seats' AND (t.source_type <> 'inner_dialogue' OR (t.metadata->>'room_proof' = 'verified-room-v1' AND t.metadata->>'kind' IN ('telegram_in','telegram_out'))))";
 export const ALLOWED_TYPES = ["edgeweaver_episode", "diary", "autobiography_draft", "dream", "initiation", "inner_dialogue"];
 
 export async function withRoom(fn) {

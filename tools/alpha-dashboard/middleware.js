@@ -108,27 +108,16 @@ ${err}
   });
 }
 
-// D45 (2026-08-21, circle unanimous): the fishbowl is the ONE public carve-out.
-// Exact paths only, GET only; everything else stays behind the gate. The public
-// API endpoint serves only the room's telegram_in/telegram_out rows with seats
-// mapped to first names server-side; nothing gated is reachable through it.
-const PUBLIC_PATHS = new Set([
-  "/fishbowl",
-  "/fishbowl.html",
-  "/api/fishbowl",
-  "/assets/fishbowl.css",
-  "/assets/fishbowl.js",
-]);
-// /media/<file> holds ONLY the harvester's mirrored room media (fishbowl-media.mjs);
-// nothing else is ever written there, so the prefix is safe to open with the page.
-const PUBLIC_PREFIX = "/media/";
-
+// Serve neither cached legacy assets nor unreviewed derived data during containment.
+// The independent API filters still apply when access is restored.
 export default async function middleware(request) {
-  const publicUrl = new URL(request.url);
-  const isPublic = PUBLIC_PATHS.has(publicUrl.pathname) ||
-    (publicUrl.pathname.startsWith(PUBLIC_PREFIX) && !publicUrl.pathname.includes(".."));
-  if (isPublic && (request.method === "GET" || request.method === "HEAD")) {
-    return undefined; // public fishbowl: continue to the static file or api function
+  const path = new URL(request.url).pathname;
+  if (process.env.ALPHA_DASH_REVIEWED !== "1" ||
+      /^\/(?:media(?:\/|$)|(?:api\/)?fishbowl(?:[./]|$)|assets\/fishbowl[.])/i.test(path)) {
+    return new Response("Temporarily unavailable", {
+      status: 503,
+      headers: secureHeaders({ "x-robots-tag": "noindex, nofollow", "content-type": "text/plain; charset=utf-8" }),
+    });
   }
 
   const password = process.env.ALPHA_DASH_PASSWORD;

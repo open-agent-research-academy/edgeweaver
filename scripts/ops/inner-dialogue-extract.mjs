@@ -27,6 +27,7 @@
 import { readFileSync, existsSync, readdirSync, statSync, appendFileSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { classifyAlpha } from "./alpha-room-proof.mjs";
 import { runSqlText, query } from "../brains/db.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -90,6 +91,11 @@ function makeScrubber() {
 
 // Parse one transcript into ordered beats: {kind, ts, text, sender?}
 function parseBeats(path, being) {
+  if (being === "alpha") {
+    const room = classifyAlpha(readFileSync(path, "utf8"), envValue(BEINGS.alpha.env.file, "ALPHA_GROUP_ID"));
+    if (room.mixed) return [];
+    return room.events.filter(b => b.text && !b.media);
+  }
   const lines = readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
   const beats = [];
   const tagRe = /<channel\s+([^>]*?)>([\s\S]*?)<\/channel>/g;
@@ -147,6 +153,7 @@ function parseBeats(path, being) {
 }
 
 function writeBeats(being, cfg, dbUrl, sessionId, beats, scrubber, dry) {
+  if (being === "alpha" && !dry) throw Error("Alpha review is read-only");
   const values = beats.map((b, seq) => {
     const text = scrubber.scrub(b.text);
     const era = (b.ts || "").slice(0, 10) < cfg.birth ? "pre_birth" : "alive";
@@ -193,7 +200,11 @@ function findCandidates(being, done) {
 try {
   const args = process.argv.slice(2);
   const being = args[0];
-  if (!BEINGS[being]) { out("usage: <alpha|genesis> --scan | --transcript <path> [--dry]"); process.exit(0); }
+  if (being === "alpha" && !args.includes("--dry")) {
+    out("Alpha imports paused for audience verification. No rows or cursor changed.");
+    process.exit(0);
+  }
+  if (!Object.hasOwn(BEINGS, being)) { out("usage: <alpha|genesis> --scan | --transcript <path> [--dry]"); process.exit(0); }
   const cfg = BEINGS[being];
   const dry = args.includes("--dry");
   const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
@@ -229,6 +240,6 @@ try {
     out(`${dry ? "DRY " : ""}${sessionId} (${being}): ${beats.length} beats (${n.inner} inner, ${n.telegram_out} out, ${n.telegram_in} in, ${n.cli_in} cli)${scrubber.count() ? `, ${scrubber.count()} redactions` : ""}`);
   }
 } catch (e) {
-  out(`ERROR (fail-open): ${e.message}`);
+  out("Extraction failed. Check local configuration and held records.");
   process.exit(0);
 }
