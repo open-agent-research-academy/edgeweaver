@@ -56,12 +56,13 @@ async function openMouth() {
   for (const engine of new Set([env.EW_LIVE_VOICE_ENGINE, env.OPENAI_API_KEY && "openai", "deepgram", "cartesia", "elevenlabs"].filter((e) => e && !refused.has(e)))) {
     try { return await createMouth({ env, engine }); } catch (e) { refused.add(engine); say(`no voice from ${engine}: ${e.message}`); }
   }
+  refused.clear(); // none of them answers: that is the line, not the services, so the next reply tries again
   return { engine: "none", voice: "none", voices: () => [], setVoice: async () => { throw new Error("no voice service answers"); }, utterance: ({ onError }) => { setImmediate(() => onError(new Error("no voice service answers"))); return { push() {}, finish() {}, cancel() {} }; }, close() {} };
 }
 let mouth = await openMouth(), changing = null;
 const voiceFailed = () => (changing ??= (async () => {
-  refused.add(mouth.engine);
-  const old = mouth; mouth = await openMouth(); old.close();
+  if (mouth.engine !== "none") refused.add(mouth.engine);
+  const old = mouth; mouth = await openMouth(); setTimeout(() => old.close(), 60000).unref(); // a reply may still be speaking through it
   if (conv) conv.mouth = mouth;
   say(`the voice is now ${mouth.engine}:${mouth.voice}`);
   if (mouth.engine !== "none") toPage({ type: "error", error: "That voice service stopped answering, so another borrowed voice takes over from here." });
@@ -82,14 +83,14 @@ async function warmUp() {
   const lessons = await brain.lessons().catch((e) => { say("lessons could not be read:", e.message); return ""; });
   const being = loadBeing({ being: WHO, crew: !REMEMBER, person: PERSON, memory: brain.mode !== "off", lessons, voiceNote: voiceNote(), engines: models });
   const cwd = join(RUNTIME, "mind-cwd"); mkdirSync(cwd, { recursive: true });
-  const mind = (file, m, thinking) => createMind({ model: m, effort: thinking ? "high" : "low", thinking, promptFile: file, cwd, onExit: (e) => { say(`${thinking ? "thinker" : "talker"} stopped`, e?.message || ""); if (!thinking && conv?.talker === next.talker) conv.recap = true; } }); // a new process has not heard the talk
+  const mind = (file, m, thinking) => createMind({ model: m, effort: thinking ? "high" : "low", thinking, promptFile: file, cwd, onExit: (e) => { say(`${thinking ? "thinker" : "talker"} stopped`, e?.message || ""); if (!thinking && conv?.talker === next.talker) conv.newMind(); } }); // a new process has not heard the talk
   const next = { being, at: Date.now(), talker: mind(being.talkerFile, models.talker, false), thinker: mind(being.thinkerFile, models.thinker, true) };
   next.ready = Promise.all([next.talker.ready, next.thinker.ready]).then(() => { next.warm = true; say(`minds are warm (${((Date.now() - next.at) / 1000).toFixed(1)} s), soul ${being.soulHead || "none"}, ${Math.round(being.chars / 1000)}k characters of identity`); }, (e) => say("a mind did not start:", e.message));
   minds = next; old?.talker.close(); old?.thinker.close();
   return next;
 }
 let warming = warmUp();
-const freshMinds = () => { if (minds && !conv && Date.now() - minds.at > STALE_MS) warming = warmUp(); return warming; };
+const freshMinds = () => { if (minds && !conv && Date.now() - minds.at > STALE_MS) { minds.at = Date.now(); warming = warmUp(); } return warming; };
 
 // ---- one page, one conversation ----
 let page = null, conv = null, ears = null, grace = null, starting = false;
@@ -118,11 +119,14 @@ function openEars() {
   });
 }
 
+// nobody is listening: the talk holds its breath, and ends if no page asks for it (start) within GRACE_MS
+const alone = () => { if (!conv) return; conv.leave(); clearTimeout(grace); grace = setTimeout(() => finish("the page was closed"), GRACE_MS); };
+
 async function start({ offRecord, memory }) {
   // a page left open from a crew check must not slide into a talk that is remembered, or the other way round
   if (memory !== undefined && memory !== brain.mode) return toPage({ type: "error", error: "This page was opened for a different kind of session. Reload it, then start again." });
   await finishing;
-  if (conv) { toPage({ type: "ready" }); toPage({ type: "state", state: conv.state }); return; } // a reloaded page: same talk, same ears
+  if (conv) { clearTimeout(grace); toPage({ type: "ready" }); toPage({ type: "state", state: conv.state }); conv.back(); return; } // a reloaded page: same talk, same ears
   if (starting) return;
   starting = true;
   try {
@@ -132,6 +136,7 @@ async function start({ offRecord, memory }) {
     const stamp = `${ymd()}-${hm().replace(":", "")}-${String(Date.now()).slice(-4)}`;
     const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), onIdle: finish, onVoiceFailed: voiceFailed, logFile: offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`) });
     openEars();
+    if (!page) alone();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
     await c.start({ orientation, recent });
   } catch (e) { conv = null; warming = warmUp(); say("start failed:", e.message); toPage({ type: "error", error: `The conversation could not start: ${e.message}` }); }
@@ -182,7 +187,7 @@ server.on("upgrade", (req, socket, head) => {
 
 function connected(ws) {
   if (page && page !== ws && page.readyState === 1) { page.send(JSON.stringify({ type: "error", error: "This conversation was opened in another window." })); page.close(4001, "opened elsewhere"); }
-  page = ws; clearTimeout(grace);
+  page = ws; alone();
   freshMinds();
   hello();
   ws.on("message", (data, binary) => {
@@ -201,7 +206,7 @@ function connected(ws) {
   ws.on("close", () => {
     if (page !== ws) return;
     page = null;
-    if (conv) { if (conv.audible()) conv.barge("the page closed"); grace = setTimeout(() => finish("the page was closed"), GRACE_MS); }
+    alone();
   });
   ws.on("error", () => { /* close follows */ });
 }

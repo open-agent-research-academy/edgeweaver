@@ -121,14 +121,30 @@ export class Conversation {
       if (final) this.log("kept-talking", { kind, text });
       return false;
     }
-    if (!r.audible) { if (r.userText) this.takeBack(); else this.drop(r); }
+    if (!r.audible) { if (r.userText) this.takeBack(); else { this.drop(r); this.setState("listening"); } }
     else if (r.voiceDone && r.audioMs - this.playedNow(r) < 450) this.finished(r); // its last word, not an interruption
     else this.barge(`${this.person.he} spoke over you`);
+    this.overVoice = false; // it is him
     return true;
   }
 
   // its last words coming back through the microphone, recognised only after it fell silent
-  ownEcho(text) { const w = tokens(text); return Boolean(this.overVoice && this.lastSaid && w.length && w.every((x) => this.lastSaid.includes(x))); }
+  ownEcho(text) { const w = tokens(text); return Boolean(this.overVoice && this.lastSaid && w.length && ` ${this.lastSaid.slice(-12).join(" ")} `.includes(` ${w.join(" ")} `)); }
+
+  // no page can hear: what is being said waits, and nothing new is begun, until one is back
+  leave() {
+    if (this.away) return;
+    const r = this.reply; this.away = true;
+    if (r?.audible) this.barge("the page closed");
+    else if (r?.committed) r.held = r.sentences.map((text) => ({ type: "say", utt: r.utt, turn: r.turn, lane: r.lane, text }));
+  }
+  back() { this.away = false; if (this.reply?.committed) this.commit(this.reply); }
+
+  // the talker's process was replaced: his question goes to the new one, once, with the talk so far
+  newMind() {
+    this.recap = true; const r = this.reply;
+    if (r?.userText && r.askedAt && !r.sentences.length && !r.again) { this.cancel(r); this.giveBack(r); this.begin({ userText: r.userText, spec: r.spec }).again = true; }
+  }
 
   // a finished turn, spoken or typed
   take(text) {
@@ -169,12 +185,13 @@ export class Conversation {
     if (r?.audible) {
       const said = tokens(this.heardOf(r, 700)).slice(-45);
       if (w.length >= 2 && w.filter((x) => said.includes(x)).length / w.length >= 0.8 && ` ${said.join(" ")} `.includes(` ${w.slice(0, 2).join(" ")} `)) return "echo";
+      if (w.length === 1 && said.slice(-10).includes(w[0])) return final ? "echo" : "lone word"; // perhaps its own: a second word will tell
     }
     if (INTERRUPTS.has(w[0])) return "real";
     const asked = r?.audible && /\?["\u201d]?\s*$/.test(this.heardOf(r, 700)); // the being just asked: "yes" is an answer
     if (!asked && w.length <= 4 && w.every((x) => REACTIONS.has(x))) return "reaction";
     if (w.length >= 2 || asked) return "real";
-    return !final && Date.now() - (this.heardFrom || 0) >= TIMING.loneWordMs ? "real" : "lone word";
+    return final || Date.now() - (this.heardFrom || 0) >= TIMING.loneWordMs ? "real" : "lone word";
   }
 
   // ---- memory ----
@@ -204,7 +221,7 @@ export class Conversation {
 
   async run(r) {
     const ask = await this.compose(r);
-    if (r.cancelled) return this.giveBack(r); // never asked, so what it was told is still to tell
+    if (r.cancelled) return;
     r.askedAt = Date.now();
     r.voice = this.mouth.utterance({
       onAudio: (pcm) => {
@@ -246,9 +263,10 @@ export class Conversation {
     r.told = { recap: this.recap, unspoken: this.unspoken, cutNote: this.cutNote, deep: null };
     if (this.recap) { this.recap = false; notes.push(`[You lost your place for a moment; this is the conversation so far.\n${this.script()}]`); }
     if (Date.now() - this.stampAt > 10 * 60000) { this.stampAt = Date.now(); notes.push(`[It is now ${this.clock()}.]`); }
-    if (this.unspoken) { this.unspoken = false; notes.push(r.userText ? `[Your last reply was never spoken: ${this.person.he} had not finished. What follows is everything ${this.person.he} said.]` : "[Your last reply was never spoken.]"); }
+    const u = this.unspoken; this.unspoken = false;
+    if (u?.wrote || (u?.turn && r.userText)) notes.push(`[${[u.wrote && "Your last reply was never spoken.", u.turn && r.userText && `${this.person.He} had only paused, and nothing was cut off. What follows is everything ${this.person.he} said.`].filter(Boolean).join(" ")}]`);
     if (this.cutNote) { notes.push(this.cutNote); this.cutNote = ""; }
-    if (r.userText && this.deep?.state === "ready") { notes.push(this.deepNote("Use it if it answers what was just said; otherwise keep it, and offer it when it fits.")); r.told.deep = this.deep; this.settleDeep("delivered"); }
+    if (r.userText && this.deep?.state === "ready" && !this.deep.tried) { notes.push(this.deepNote("Use it if it answers what was just said; otherwise keep it, and offer it when it fits.")); r.told.deep = this.deep; this.settleDeep("delivered"); }
     if (r.note) notes.push(r.note);
     if (r.userText) {
       const had = this.memory?.turn === r.turn ? this.memory.text : null;
@@ -265,32 +283,32 @@ export class Conversation {
   }
 
   out(r, event) {
-    if (!r.committed) return void r.held.push(event);
+    if (!r.committed || this.away) return void r.held.push(event);
     if (Buffer.isBuffer(event) && !r.audible) {
-      r.audible = true; r.playedAt = 0; this.setState("speaking");
+      r.audible = true; r.playedAt = 0; this.setState("speaking"); if (this.hearingNow) this.duck(true); // he has just begun to talk
       if (r.userText) { const t = { replyMs: Date.now() - this.endedAt, mindMs: (r.sentenceAt || 0) - (r.askedAt || 0), voiceMs: (r.voiceAt || 0) - (r.sentenceAt || 0), early: Boolean(r.wasSpec) }; this.send({ type: "timing", ...t }); this.log("timing", t); }
     }
     this.send(event);
   }
 
   commit(r) { // the turn really was over: let out what was held
-    r.committed = true; r.spec = false; r.wasSpec = true;
-    this.setState("thinking");
+    r.wasSpec ||= r.spec; r.committed = true; r.spec = false;
+    this.setState("thinking"); if (this.away) return;
     for (const e of r.held.splice(0)) this.out(r, e);
     this.obeyTags(r);
     if (r.nothing) this.nothingSaid(r);
-    else if (r.noVoice && r.mindDone) this.finished(r);
+    else if (r.noVoice && r.mindDone && !r.audioMs) this.finished(r);
     else if (r.voiceDone) this.watchEnd(r);
   }
 
-  wroteIt(r) { r.voiceDone = true; if (r.committed) this.finished(r); } // no sound came: the words on the page are the reply
+  wroteIt(r) { r.voiceDone = true; if (r.audioMs) { this.out(r, { type: "say-end", utt: r.utt }); this.watchEnd(r); } else if (r.committed && !this.away) this.finished(r); } // no sound came: the words on the page are the reply
 
   nothingSaid(r) { if (this.reply === r) this.reply = null; this.log("quiet", { lane: r.lane }); this.touch(); this.setState("listening"); }
 
-  cancel(r) { r.cancelled = true; clearTimeout(r.endTimer); r.mind?.cancel(); r.voice?.cancel(); if (this.reply === r) this.reply = null; }
+  cancel(r) { if (r.told && !r.askedAt && !r.cancelled) this.giveBack(r); r.cancelled = true; clearTimeout(r.endTimer); r.mind?.cancel(); r.voice?.cancel(); if (this.reply === r) this.reply = null; }
   drop(r) { // a reply nobody heard
     this.cancel(r);
-    if (r.askedAt && r.userText) this.unspoken = true;
+    if (r.askedAt) this.unspoken = { wrote: r.sentences.length > 0 || Boolean(this.unspoken?.wrote), turn: Boolean(r.userText) }; // what it wrote stays in its memory; often it had not begun
     if (r.deep && !this.deep) { this.deep = r.deep; this.send({ type: "deep", state: "ready", question: r.deep.question, text: r.deep.text }); }
   }
 
@@ -309,7 +327,8 @@ export class Conversation {
     this.send({ type: "heard", turn: r.turn, text: heard, cut: true });
     this.lines.push({ who: this.being.speaker, text: heard, cut: true });
     this.log("cut", { why, heard, of: r.sentences.join(" ") });
-    this.cutNote = heard ? `[${why[0].toUpperCase()}${why.slice(1)}. This much of your last reply was heard: ${quote(heard)} The rest was not said.]` : `[${why[0].toUpperCase()}${why.slice(1)} before any of your last reply was heard.]`;
+    this.cutNote = join2(this.cutNote, heard ? `[${why[0].toUpperCase()}${why.slice(1)}. This much of your last reply was heard: ${quote(heard, 6000)} The rest was not said.]` : `[${why[0].toUpperCase()}${why.slice(1)} before any of your last reply was heard.]`);
+    if (!heard && r.deep && !this.deep) { this.deep = r.deep; this.send({ type: "deep", state: "ready", question: r.deep.question, text: r.deep.text }); } // not a word of it was heard
     this.setState("listening");
   }
 
@@ -330,7 +349,7 @@ export class Conversation {
   }
 
   watchEnd(r) { // if the page never reports the end, the clock does
-    if (!r.committed || r.cancelled) return;
+    if (!r.committed || r.cancelled || this.away) return;
     clearTimeout(r.endTimer);
     r.endTimer = setTimeout(() => this.finished(r), r.audioMs - this.playedNow(r) + 2500);
   }
@@ -338,7 +357,7 @@ export class Conversation {
   finished(r) {
     if (r.cancelled || this.reply !== r) return;
     clearTimeout(r.endTimer); this.reply = null; this.duck(false);
-    const text = r.sentences.join(" "); this.lastSaid = tokens(text);
+    const text = r.sentences.join(" "); this.lastSaid = /\?["\u201d]?\s*$/.test(text) ? [] : tokens(text); // after a question, the next words are his answer
     this.send({ type: "heard", turn: r.turn, text, cut: false });
     this.lines.push({ who: this.being.speaker, text });
     this.log("reply", { turn: r.turn, lane: r.lane, text });
@@ -348,7 +367,10 @@ export class Conversation {
   failed(r, e) {
     if (r.cancelled) return;
     this.log("reply-failed", { error: e.message });
+    const heard = this.heardOf(r), d = r.deep || r.told?.deep;
     this.cancel(r); this.recap = true;
+    if (heard) { this.lines.push({ who: this.being.speaker, text: heard, cut: true }); this.send({ type: "heard", turn: r.turn, text: heard, cut: true }); }
+    if (d && !this.deep && !d.again) { d.again = true; d.tried = false; this.deep = d; this.send({ type: "deep", state: "ready", question: d.question, text: d.text }); }
     this.send({ type: "stop", reason: "error" });
     const spent = /\blimit\b/i.test(e.message);
     this.send({ type: "error", error: spent ? `${this.being.speaker} has to rest: the Claude plan has reached its limit (${e.message}).` : `${this.being.speaker} could not answer that one (${e.message}). Say it again, or carry on.` });
@@ -356,18 +378,24 @@ export class Conversation {
   }
 
   // ---- the slower pass ----
-  obeyTags(r) { for (const [name, value] of r.tags.splice(0)) if (name === "deep" && value.trim() && this.deep?.state !== "running") this.think(value.trim(), "their own choice"); }
+  obeyTags(r) {
+    for (const [name, value] of r.tags.splice(0)) {
+      if (name !== "deep" || !value.trim()) continue;
+      if (!this.deep) this.think(value.trim(), "their own choice");
+      else if (r.userText) this.cutNote = join2(this.cutNote, `[Your slower pass takes one question at a time and still has ${quote(this.deep.question, 200)}, so it did not start on ${quote(value, 200)} Ask for it again with a tag once the first is back, or say so.]`);
+    }
+  }
 
   onDeeper(text) {
-    const question = text?.trim() || this.lastUser;
+    const question = text?.trim() || (this.turnOpen && this.live) || this.lastUser;
     if (!question) return this.send({ type: "error", error: `There is nothing to think about yet. Say something to ${this.being.speaker} first.` });
     this.touch();
     if (this.audible()) this.barge(`${this.person.he} asked you to go deeper`);
     else if (this.reply) this.drop(this.reply);
-    this.unspoken = false; // the note below carries his question
+    const had = this.deep?.state === "ready" ? `${this.deepNote("Keep it, and offer it when it fits.")}\n\n` : "";
     this.think(question, "he asked");
     const { He, him } = this.person;
-    this.begin({ note: `[${He} pressed "think deeper" about this: ${quote(question)} Your slower pass on it has started, so no tag is needed. Tell ${him} so in a few words of your own, then keep ${him} company with something lighter.]` });
+    this.begin({ note: had + `[${He} pressed "think deeper" about this: ${quote(question)} Your slower pass on it has started, so no tag is needed. Tell ${him} so in a few words of your own, then keep ${him} company with something lighter.]` });
   }
 
   async think(question, why) {
@@ -396,7 +424,7 @@ export class Conversation {
   settleDeep(state) { this.send({ type: "deep", state, question: this.deep.question }); this.log(`deep-${state}`); this.deep = null; }
 
   tick() {
-    if (this.closed) return;
+    if (this.closed || this.away) return;
     const quiet = Date.now() - this.lastAt, d = this.deep;
     if (quiet > 8000 && (this.hearingNow || this.turnOpen)) { // the ears never said he was done (a dropped connection)
       this.hearing(false);
@@ -405,7 +433,7 @@ export class Conversation {
     if (this.reply || this.hearingNow || this.turnOpen) return;
     if (d?.state === "ready" && quiet >= TIMING.deepGapMs) {
       const note = this.deepNote(`Bring it back to ${this.person.him} now, aloud. Name what it is about in a few words, then say it: keep what matters and the doubts in it, and leave out what is not needed. If the talk has gone somewhere this would break, offer it in one sentence instead and wait.`);
-      this.settleDeep("delivered");
+      this.settleDeep("delivered"); d.tried = true;
       this.begin({ note, lane: "deep", deep: d });
     } else if (d?.state === "running" && d.quiets < 2 && quiet >= (d.quiets ? TIMING.quietAgainMs : TIMING.quietMs)) {
       d.quiets++;
@@ -431,7 +459,7 @@ export class Conversation {
     else if (this.reply) this.drop(this.reply);
     this.deep?.run?.cancel(); this.closed = true;
     this.setState("idle"); this.log("end", { why, turns: this.spoken });
-    const saved = await this.remember().catch((e) => ({ ok: false, note: e.message }));
+    const saved = await this.remember().catch(() => this.remember()).catch((e) => ({ ok: false, note: e.message }));
     this.send({ type: "saved", mode: this.offRecord ? "off" : this.brain.mode, ...saved });
     this.log("saved", saved);
   }
@@ -443,7 +471,7 @@ export class Conversation {
     const prefix = this.clock.span(this.startedAt, Date.now());
     const cuts = this.lines.filter((l) => l.cut).length;
     const { done } = this.talker.ask([
-      this.recap && `[This is the conversation, in case you lost your place.\n${this.script(400)}]`, this.cutNote,
+      `[This is the conversation as it was really heard. What you wrote that is not in it was never spoken.\n${this.script(Infinity)}]`, this.cutNote,
       this.lastWords && `[As the conversation closed, ${this.person.name} was saying: ${quote(this.lastWords)}]`,
       `[The conversation has ended. Write your episode of it for your own memory, the way you write episodes on Telegram: one compact paragraph of what actually happened and what mattered, plain text, starting exactly with "${prefix}"${cuts ? ` You were cut off ${cuts === 1 ? "once" : `${cuts} times`}; only what was heard was said.` : ""} This is written, not spoken, so it may be as long as an episode needs. Then one last line: IMPORTANCE: <1-10>]`,
     ].filter(Boolean).join("\n\n"), { onSentence() {}, onTag() {}, timeoutMs: 60000 });
