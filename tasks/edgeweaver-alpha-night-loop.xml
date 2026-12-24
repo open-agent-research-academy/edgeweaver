@@ -2,9 +2,9 @@
 <!-- DARK / UNREGISTERED: definition only (birth run B7, per D28). Not imported into Task
      Scheduler until B8 arming, the evening after the Declaration completes. Enabled=false so
      an accidental import lands disabled. 04:15 staggers Alpha's loop after Genesis's 03:30 on
-     the shared machine. The second and third commands deliver the dream, then the diary, into the
-     "Edgeweaver Alpha dreams and daydreams" topic (D49; EW_NIGHT_TOPIC_ALPHA);
-     its armed-marker guard refuses pre-birth. WakeToRun mandatory on this-PC hosting. -->
+     the shared machine. The runner sends only newly generated output from this invocation
+     to the configured night topic (D49; EW_NIGHT_TOPIC_ALPHA) after verifying model success.
+     WakeToRun mandatory on this-PC hosting. -->
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>Edgeweaver Alpha nightly night-loop-lite (consolidate, diary, autobiography, dream) + diary delivery to the circle's group.</Description>
@@ -39,7 +39,7 @@
   <Actions Context="Author">
     <Exec>
       <Command>powershell.exe</Command>
-      <Arguments>-NoProfile -Command "Set-Location 'C:\Users\agent\Project\Edgeweaver'; $env:EDGEWEAVER_NIGHT_LOOP_ORIGIN = 'scheduled'; claude -p '/night-loop-lite-alpha' --model claude-sonnet-5 --output-format text *&gt;&gt; logs\alpha-night.log; node scripts\ops\send-telegram-alpha.mjs --dream *&gt;&gt; logs\alpha-night.log; node scripts\ops\send-telegram-alpha.mjs --diary *&gt;&gt; logs\alpha-night.log"</Arguments>
+      <Arguments>-NoProfile -ExecutionPolicy Bypass -File "C:\Users\agent\Project\Edgeweaver\scripts\ops\alpha-night-run.ps1"</Arguments>
     </Exec>
   </Actions>
 </Task>

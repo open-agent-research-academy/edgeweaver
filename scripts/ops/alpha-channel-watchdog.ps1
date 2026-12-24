@@ -5,6 +5,14 @@
 # TELEGRAM_STATE_DIR points the telegram plugin at Alpha's own state dir so Genesis's
 # channel config is never touched; both bots run side by side.
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# Observe authentication for both scheduled accounts even while the channel is alive.
+# This path records redacted evidence locally. It does not poll Telegram or notify a room.
+try {
+  $auth = & node "$repo\scripts\ops\alpha-health-auth.mjs"
+  foreach ($event in $auth) {
+    Add-Content -Path "$repo\logs\alpha-channel-watchdog.log" -Value "$(Get-Date -Format o) $event"
+  }
+} catch {}
 # Heartbeat stamp (added 2026-07-23): written at the end of EVERY run. A gap in it means
 # the MACHINE was dark (power loss, sleep, crash), not just the session - the outage
 # detector in the relaunch branch reads it.
