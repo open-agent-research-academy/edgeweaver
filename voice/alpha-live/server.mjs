@@ -48,7 +48,8 @@ clock.span = (a, b) => `${ymd(a)}, ${hm(a)} to ${hm(b)}, live conversation, face
 const SETTINGS = join(RUNTIME, "settings.json");
 mkdirSync(RUNTIME, { recursive: true });
 const settings = existsSync(SETTINGS) ? JSON.parse(readFileSync(SETTINGS, "utf8")) : {};
-const keep = (k, v) => { settings[k] = v; if (REMEMBER) writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); }; // a crew check leaves Alan's choices alone
+const KEEPS = env.EW_LIVE_KEEP === "1"; // a test persona's page with a runtime folder of its own may remember its choices too
+const keep = (k, v) => { settings[k] = v; if (REMEMBER || KEEPS) writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); }; // a crew check leaves Alan's choices alone
 
 // Both may talk at once, and it may make small sounds while it listens. On for the throwaway persona. For a being these are
 // switches in the page's settings, remembered on this computer, and it is told before its first word with them (being.mjs).
@@ -112,13 +113,13 @@ let page = null, conv = null, ears = null, grace = null, starting = false, wish 
 const toPage = (m) => { if (page?.readyState === 1) page.send(Buffer.isBuffer(m) ? m : JSON.stringify(m)); };
 // The throwaway persona wears its own plain face, or a draft one named in EW_LIVE_FACE: sound and lips can then be judged without waking Alpha.
 const PLAIN = WHO === "testweaver" && !env.EW_LIVE_FACE;
-const face = () => { const all = listFaces(), want = env.EW_LIVE_FACE || settings.face; return PLAIN ? "testweaver" : all.includes(want) ? want : all[0]; };
+const face = () => { const all = listFaces(), want = (KEEPS && settings.face) || env.EW_LIVE_FACE || settings.face; return PLAIN ? "testweaver" : all.includes(want) ? want : all[0]; };
 
 async function hello() {
   const voices = await Promise.resolve(mouth.voices()).catch(() => []);
   toPage({
     type: "hello", version: VERSION, being: WHO === "testweaver" ? "Testweaver" : "Edgeweaver Alpha", speaker: WHO === "testweaver" ? "Testweaver" : "Alpha",
-    note: live() ? "OpenAI's live model is talking here, by itself. A test persona, not Alpha." : PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha." : "Draft face, not chosen yet. Borrowed voice.",
+    note: live() ? "OpenAI's live model is talking here, by itself. A test persona, not Alpha." : PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha, and not Genesis." : "Draft face, not chosen yet. Borrowed voice.",
     memory: { mode: brain.mode, text: brain.mode === "live" ? "Alpha will remember this talk, and the circle can read Alpha's memories. A written log also stays on this computer." : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory. A written log stays on this computer." : "No memory in this session. A written log of the talk stays on this computer." },
     voice: live() ? "cedar" : mouth.voice, voices: live() ? [{ id: "cedar", name: "Cedar", note: "the usual voice" }] : voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
   });
