@@ -205,10 +205,13 @@ function yourWords({ turn, text, final }) {
 function say({ utt, turn, lane, text, more, joined }) { // more: the voice's own words, as they come; joined: this goes on inside the last word
   if (utt <= dead) return;
   latest = Math.max(latest, utt);
-  let u = utts.get(utt); if (!u) utts.set(utt, (u = { turn, lane, words: [], timed: [], used: 0, shown: 0, chars: 0, sound: false, closed: false }));
+  let u = utts.get(utt); if (!u) utts.set(utt, (u = { turn, lane, words: [], timed: [], used: 0, shown: 0, chars: 0, runs: 0, sound: false, closed: false }));
   const line = more && u.words.length ? u.words.at(-1).line : make("p"), pieces = text.trim().split(/\s+/);
   if (joined && u.words.length) { const w = u.words.at(-1), p = pieces.shift(); w.text += p; w.node.textContent += p; if (u.shown >= u.words.length) entry("being", u.turn).text.textContent += p; }
-  for (const w of pieces) { const node = make("span", "", w); line.append(node, " "); u.words.push({ text: w, node, line, at: null, guess: u.chars * 70 }); }
+  for (const w of pieces) {
+    const node = make("span", "", w); line.append(node, " "); u.words.push({ text: w, node, line, at: null, guess: u.chars * 70, nth: more ? -1 : u.runs });
+    u.runs += (w.normalize("NFC").match(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu) || []).length; // as lipsync.say() counts them
+  }
   u.chars += text.length + 1;
   setTimes(u); if (!more) try { lipsync.say(utt, text); } catch (e) { console.warn("lips:", e.message); } // words that come with their sound are too late to look for in it
 }
@@ -228,8 +231,9 @@ function light(at) { // every frame, with what is leaving the speaker right now
   const u = at && utts.get(at.utt); if (!u || u.closed) return;
   while (u.shown < u.words.length) {
     const w = u.words[u.shown];
-    if ((w.at ?? (u.timed.length ? Infinity : Math.max(w.guess, patience))) > at.ms + 30) break;
-    show(u, w, u.timed.length > 0); u.shown++;
+    const heard = w.nth < 0 ? null : lipsync.when(at.utt, w.nth); // found in the sound itself, which beats what a service announces
+    if ((heard ?? w.at ?? (u.timed.length ? Infinity : Math.max(w.guess, patience))) > at.ms + 30) break;
+    show(u, w, heard !== null || u.timed.length > 0); u.shown++;
   }
 }
 function show(u, w, lamp) {

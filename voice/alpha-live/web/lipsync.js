@@ -235,6 +235,8 @@ export function createLipsync() {
       const u = get(utt); let fresh = true, first = u.words.length > 0; if (!first) u.since = u.f.length; // sound that came without its text stays without
       for (const [w, stop] of text.normalize("NFC").matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’]*([^\p{L}\p{N}\s]*)/gu)) { u.words.push({ w, first, fresh, from: -1, to: -1, sounds: sounds(w) }); fresh = Boolean(stop); first = false; }
     },
+    // where the i-th word (a run of letters or digits) begins, in ms of the sound; one that was not found begins with the next
+    when(utt, i) { const w = utts.get(utt)?.words; for (; w && i < w.length; i++) if (w[i].from >= 0) return w[i].from * STEP; return null; },
     at(utt, ms) {
       const u = utts.get(utt), k = ms / STEP + LEAD;
       if (!u || !(k > -Infinity)) return { open: 0, wide: 0, press: 0, glow: 0 };

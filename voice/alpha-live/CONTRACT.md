@@ -136,7 +136,8 @@ await createPlayer({ onProgress({ utt, playedMs, done }) })
        setLate(ms) /* the sound is really this much later than the device says */, close() }
 
 // web/lipsync.js          reads the audio before it is heard, so the mouth is on time; finds the sentence's letters in the sound itself
-createLipsync() -> { say(utt, text) /* each sentence, before its sound */, push(utt, int16Array /* 24 kHz */), at(utt, ms) /* { open, wide, press, glow } */, drop(utt) }
+createLipsync() -> { say(utt, text) /* each sentence, before its sound */, push(utt, int16Array /* 24 kHz */), at(utt, ms) /* { open, wide, press, glow } */,
+       when(utt, i) /* where its i-th word begins, in ms, or null: the captions light by it */, drop(utt) }
 
 // web/performer.js        turns events and sound into a FaceState
 createPerformer({ seed }) -> { event(message), update(t, dt, { mouth, userLevel, speaking, at /* { utt, ms } leaving the speaker, or null */ }) /* FaceState */, sound(utt, int16Array) }
