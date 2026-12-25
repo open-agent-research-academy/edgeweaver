@@ -156,8 +156,8 @@ export function createMind({ model, effort = "low", thinking = false, promptFile
   return { ready, ask, close };
 }
 
-// "Dr." "e.g." "U.S." "J." do not end a sentence; "So do I." does
-const SHORT = /(?<![\p{L}\p{N}.])(?:Dr|Mrs?|Ms|Prof|Rev|Gen|Sen|Gov|Capt|Lt|Col|Sgt|St|Mt|Sr|Jr|Ph|vs|etc|approx|Inc|Ltd|Co|Corp|\p{L}+(?:\.\p{L}+)+|(?!I\.)\p{L})\.$/iu;
+// "Dr." "e.g." "U.S." "J." do not end a sentence; "So do I." and "I can't." do
+const SHORT = /(?<![\p{L}\p{N}.'’])(?:Dr|Mrs?|Ms|Prof|Rev|Gen|Sen|Gov|Capt|Lt|Col|Sgt|St|Mt|Sr|Jr|Ph|vs|etc|approx|Inc|Ltd|Co|Corp|\p{L}+(?:\.\p{L}+)+|(?!I\.)\p{L})\.$/iu;
 
 // where the first whole sentence in s ends, or -1 while that is not certain
 function sentenceEnd(s) {
