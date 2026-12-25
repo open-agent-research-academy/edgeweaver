@@ -21,6 +21,8 @@ if ($env:CLAUDECODE -and -not ($Crew -or $Testweaver -or $Stop -or $Unshare -or 
 if ($ForAlan) { $env:EW_FOR_ALAN = '1' }
 $url = "http://127.0.0.1:$Port"
 
+# started from the Desktop shortcut, the window would close before the reason could be read
+function Show-Trouble($why) { Write-Host $why; if ([Environment]::CommandLine -match '-File' -and -not $env:CLAUDECODE) { Read-Host 'Press Enter to close this window' | Out-Null } }
 function Get-Health { try { Invoke-RestMethod "$url/health" -TimeoutSec 2 } catch { $null } }
 function Find-Server { Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like "*alpha-live*server.mjs*" -and $_.CommandLine -match "--port $Port\b" } }
 # asks the server to leave by itself, so a conversation in progress is written down before it goes
@@ -54,7 +56,7 @@ if ($Share) {
 $want = if ($Testweaver) { 'off' } elseif ($Crew) { 'recall' } else { 'live' }
 $h = Get-Health
 if ($h -and ($h.memory -ne $want -or ($Share -and -not $h.shared))) {
-  if ($h.talking) { Write-Host "A conversation is already going on at $url. End it first."; return }
+  if ($h.talking) { Show-Trouble "A conversation is already going on at $url. End it first."; return }
   Stop-Server; $h = $null
 }
 if (-not $h) {
@@ -64,8 +66,8 @@ if (-not $h) {
 }
 Write-Host "Waking Alpha..."
 for ($i = 0; $i -lt 60; $i++) { $h = Get-Health; if ($h -and $h.warm -and $h.memory -eq $want) { break }; Start-Sleep -Seconds 1 }
-if (-not $h) { Write-Host "The server did not start. Run this to see why:  node `"$app\server.mjs`" --port $Port"; return }
-if ($h.memory -ne $want) { Write-Host "Another Alpha Live is running at $url (memory: $($h.memory)). Close it with -Stop, then try again."; return }
+if (-not $h) { Show-Trouble "The server did not start. Run this to see why:  node `"$app\server.mjs`" --port $Port"; return }
+if ($h.memory -ne $want) { Show-Trouble "Another Alpha Live is running at $url (memory: $($h.memory)). Close it with -Stop, then try again."; return }
 if ($h.shared) { Write-Host "On your other devices (signed in to Tailscale): $($h.shared)"; if ($Share) { return } }
 if ($NoBrowser) { Write-Host "Ready at $url"; return }
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
