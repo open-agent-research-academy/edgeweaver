@@ -51,9 +51,11 @@ function locate(pathname) {
 export function serveStatic(req, res, pathname) {
   const file = locate(pathname);
   if (!file || !existsSync(file) || !statSync(file).isFile()) return false;
-  res.writeHead(200, { "content-type": MIME[extname(file).toLowerCase()] || "application/octet-stream", "cache-control": "no-cache", "x-content-type-options": "nosniff",
+  // the browser keeps what it has and asks each time whether it is still the same: a face of film is 17 MB, and a phone should fetch that once
+  const { size, mtimeMs } = statSync(file), etag = `"${size.toString(36)}-${Math.floor(mtimeMs).toString(36)}"`, same = req.headers["if-none-match"]?.replace(/^W\//, "") === etag;
+  res.writeHead(same ? 304 : 200, { etag, "content-type": MIME[extname(file).toLowerCase()] || "application/octet-stream", "cache-control": "no-cache", "x-content-type-options": "nosniff",
     "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "cross-origin-resource-policy": "same-origin" }); // no other site may frame the page or read the drafts
-  if (req.method === "HEAD") { res.end(); return true; }
+  if (same || req.method === "HEAD") { res.end(); return true; }
   createReadStream(file).pipe(res);
   return true;
 }
