@@ -87,6 +87,10 @@ try {
   assert.equal(recovery.status.incident, null);
   const oldReceipt = logEvidence("alpha-night", { text: `${authMessage}\nsent message_id=123 topic=456\n`, mtimeMs: now() });
   assert.deepEqual(oldReceipt, [{ kind: "failure", at: now(), estimated: true }]);
+  const legacy = { text: authMessage + "\nsent message_id=123\nlater night\n", mtimeMs: now() };
+  assert.deepEqual(logEvidence("genesis-night", { ...legacy, appended: "" }), []);
+  assert.deepEqual(logEvidence("alpha-night", { ...legacy, appended: "later night\n" }), []);
+  assert.equal(logEvidence("genesis-night", { ...legacy, appended: authMessage }).length, 1);
 
   // Rehearse the tracked scheduler's actual action, substituting only the fixture
   // installation path. Local stubs replace orientation and Claude. The real sender

@@ -8,7 +8,7 @@ const BOOTSTRAP_MAX_AGE = 48 * 60 * 60 * 1000;
 const PULSE_EXIT_WINDOW = 10 * 60 * 1000;
 const SOURCES = ["alpha-hourly", "alpha-night", "genesis-hourly", "genesis-night"];
 
-function tail(file) {
+function tail(file, previousSize) {
   let fd;
   try {
     fd = openSync(file, "r");
@@ -19,7 +19,12 @@ function tail(file) {
     const buffer = Buffer.alloc(size - start);
     const bytes = readSync(fd, buffer, 0, buffer.length, start);
     const text = buffer.subarray(0, bytes).toString("utf8").replace(/[\x00\uFFFD\uFEFF]/g, "");
-    return { text: start ? text.slice(text.indexOf("\n") + 1) : text, mtimeMs };
+    // Legacy night logs mix many nights without timestamps. File modification
+    // time dates only new bytes. A later entry must not re-date an old error.
+    const appended = Number.isSafeInteger(previousSize) && previousSize >= start && previousSize <= size
+      ? buffer.subarray(previousSize - start, bytes).toString("utf8").replace(/[\x00\uFFFD\uFEFF]/g, "")
+      : "";
+    return { text: start ? text.slice(text.indexOf("\n") + 1) : text, mtimeMs, size: start + bytes, appended };
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     return { text: "", mtimeMs: NaN };
@@ -40,7 +45,7 @@ function pulseStamp(path) {
 const AT = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?)\s+(.*)$/;
 const EVENTS = /^(\d{4}-\d\d-\d\dT\S+) ALPHA NIGHT nl-\d{4}-\d\d-\d\d (auth-failed|model-ok)$/;
 
-export function logEvidence(source, { text, mtimeMs, pulseAt = NaN }) {
+export function logEvidence(source, { text, mtimeMs, pulseAt = NaN, appended = text }) {
   const events = [];
   let pendingAuth = false;
   let previousExit = -Infinity;
@@ -75,7 +80,7 @@ export function logEvidence(source, { text, mtimeMs, pulseAt = NaN }) {
   }
   // Legacy night output and aborted hourly wrappers may lack a timestamp. The
   // file modification time can date an observation, but cannot prove recovery.
-  if (pendingAuth && Number.isFinite(mtimeMs) && mtimeMs > lastNightEvent) {
+  if (pendingAuth && modelAuthError(appended) && Number.isFinite(mtimeMs) && mtimeMs > lastNightEvent) {
     events.push({ kind: "failure", at: mtimeMs, estimated: true });
   }
   return events;
@@ -116,11 +121,12 @@ function main(root) {
   const messages = [];
   const now = Date.now();
   for (const source of SOURCES) {
-    const log = tail(join(root, "logs", `${source}.log`));
+    const log = tail(join(root, "logs", `${source}.log`), previously[source]?.bytes);
     const being = source.split("-")[0];
     if (source.endsWith("-hourly")) log.pulseAt = pulseStamp(join(root, "state", `pulse-lastok-${being}.txt`));
     const update = updateIncident(source, logEvidence(source, log), previously[source], now);
     status[source] = update.status;
+    status[source].bytes = log.size ?? previously[source]?.bytes;
     messages.push(...update.messages);
   }
   if (JSON.stringify(status) !== JSON.stringify(previously)) {
