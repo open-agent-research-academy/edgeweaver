@@ -42,7 +42,7 @@ const say = (...a) => console.log(new Date().toLocaleTimeString("en-US", { timeZ
 const time = (o) => (t = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hourCycle: "h23", ...o }).format(t);
 const ymd = time({ year: "numeric", month: "2-digit", day: "2-digit" }), hm = time({ hour: "2-digit", minute: "2-digit" });
 const clock = () => new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.now());
-clock.span = (a, b) => `${ymd(a)}, ${hm(a)} to ${hm(b)}, live conversation, face to face by voice on the laptop:`;
+clock.span = (a, b) => `${ymd(a)}, ${hm(a)} to ${hm(b)}, live conversation, face to face by voice on Alan's computer:`;
 
 // ---- what was chosen last time (voice, face) ----
 const SETTINGS = join(RUNTIME, "settings.json");
@@ -89,7 +89,7 @@ const brain = await createBrain({ being: WHO, mode: WHO === "testweaver" ? "off"
 const models = { talker: env.EW_LIVE_TALKER || "claude-opus-5-6", thinker: env.EW_LIVE_THINKER || (WHO === "testweaver" ? "claude-opus-5-6" : policyModel("alpha")) };
 const voiceNote = () => (mouth.voice === "cedar"
   ? "You speak with cedar, the borrowed voice you already have on Telegram."
-  : "You speak through a stock voice, borrowed for now. It is not the cedar voice you have on Telegram; that one is not set up on this laptop yet.");
+  : "You speak through a stock voice, borrowed for now. It is not the cedar voice you have on Telegram; that one is not set up here yet.");
 
 // ---- two warm minds, ready before anyone sits down ----
 let minds = null;
