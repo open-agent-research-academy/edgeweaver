@@ -19,7 +19,11 @@ const RENEW_MS = 40 * 60000;         // the service ends a session after an hour
 const AHEAD_MS = 1700;               // how much sound may be left to play when the next breath has to be asked for
 const QUIET = 380, PAUSE_MS = 130;   // a pause in the sound: this soft, for this long
 
-const HOW = `You are the voice of someone in a close, unhurried conversation, face to face. Another mind has written the line; you say it. Say every word exactly as written, in the same order, and nothing else: no greeting, no answer, no added words. Mean it: find the feeling in the words and let it move your pace, pitch, breath and volume, the way a person talks to someone they care about, never like a narrator, an announcer or an assistant. Quick where it is light, slower where it matters, a small laugh or a smile in the voice where the line has one, and no even rhythm. Words in [square brackets] tell you how to say what follows them: act them, never say them.`;
+// Short on purpose. Longer directions ("unhurried", "never like a narrator", "let the feeling move your pace") made it careful:
+// 150 words a minute with long pauses, against 200 with this, and less movement in the pitch. People talk at about 200.
+const HOW = "Say each line exactly as written and nothing else, warmly and naturally, like a person talking to a friend. Words in [square brackets] say how; never say them.";
+const SPEED = 1.08;
+const REST_IN = 240, REST_END = 400, SLOW = /slow|quiet|heavy|whisper|pause|tender|grave|sad|careful|weigh/i; // no pause longer than this inside a sentence or after it, unless the being asked for slowness
 
 const letters = (t) => t.replace(/[^\p{L}\p{N}]/gu, "").length + 3 * (t.match(/[,;:]/g) || []).length + 6 * (t.match(/[.!?…]/g) || []).length; // pauses take time too
 
@@ -38,7 +42,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
       return { cancel() { if (job.off) return; job.off = true; if (job.response) l.send({ type: "response.cancel", response_id: job.response }); } }; };
     const byResponse = (id) => { for (const j of l.jobs.values()) if (j.response === id) return j; };
     ws.on("open", () => {
-      l.send({ type: "session.update", session: { type: "realtime", instructions: HOW, reasoning: { effort: "minimal" }, output_modalities: ["audio"], audio: { input: { turn_detection: null }, output: { voice: v, format: { type: "audio/pcm", rate: 24000 } } } } });
+      l.send({ type: "session.update", session: { type: "realtime", instructions: HOW, reasoning: { effort: "minimal" }, output_modalities: ["audio"], audio: { input: { turn_detection: null }, output: { voice: v, speed: SPEED, format: { type: "audio/pcm", rate: 24000 } } } } });
       let answered = true; ws.on("pong", () => { answered = true; });
       beat = setInterval(() => { if (!answered) return ws.terminate(); answered = false; ws.ping(); }, 10_000); beat.unref?.();
     });
@@ -79,6 +83,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
       // where the sentences of this breath end: the pause in the sound that is nearest to where the letters put it
       const weight = group.map((x) => letters(x.text)), total = weight.reduce((a, b) => a + b, 0); let at = 0, at0 = 0, i = 0, run = 0, heard = "", lead = true, between = false, buffer = Buffer.alloc(0);
       const starts = () => { line.to.clockRestarts(); line.to.words(times(group[i].text)); };
+      const closing = () => between || (i === group.length - 1 && at > expected() * 0.8); // the pause after a sentence, not one inside it
       const expected = () => weight.slice(0, i + 1).reduce((a, b) => a + b, 0) * rate;
       const ends = () => { line.to?.sentenceDone(); at0 = at; i++; between = i < group.length; }; // the next one starts where the sound does
       now = l.speak(input, {
@@ -94,8 +99,9 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
           for (let k = 0; k < pcm.length; k += 20 * MS) {
             const step = pcm.subarray(k, k + 20 * MS); let peak = 0; for (let q = 0; q + 1 < step.length; q += 8) peak = Math.max(peak, Math.abs(step.readInt16LE(q)));
             if (between && peak >= QUIET) { between = false; starts(); }
-            run = peak < QUIET ? run + step.length / MS : 0; line.to.sound(step); at += step.length / MS; sent += step.length;
-            if (i < group.length - 1 && run >= PAUSE_MS && at > expected() * 0.62 && at - at0 > 250) { ends(); run = -400; }
+            run = peak < QUIET ? run + step.length / MS : 0;
+            if (run <= (at0 === at || closing() ? REST_END : REST_IN) * (SLOW.test(group[i]?.feel || "") ? 2 : 1)) { line.to.sound(step); at += step.length / MS; sent += step.length; }
+            if (!between && i < group.length - 1 && run >= PAUSE_MS && at > expected() * 0.62 && at - at0 > 250) ends();
           }
         },
         done() {

@@ -26,6 +26,8 @@ export const TIMING = {
   sentenceMs: 3600,        // but it does not hold on longer than this to reach the end of a sentence
   murmurGapMs: 7000,       // between two listening sounds, at least
   murmurWords: 9,          // and only once he has said this much since the last
+  humMs: 150,              // he has asked, and no answer has begun: it may be heard thinking
+  humGapMs: 18000,         // but not at every question
   deepGapMs: 900,          // quiet needed before a deeper answer is brought back
   quietMs: 6000,           // quiet during deeper thinking before the being may say something small
   quietAgainMs: 12000,     // and before a second small thing; never a third
@@ -56,6 +58,7 @@ export class Conversation {
     this.reply = null;        // the reply being formed or spoken
     this.next = null;         // the answer to what he said over that voice, formed behind it, to follow it
     this.sounds = [];         // its listening sounds, ready to play: { text, pcm }
+    this.hums = [];           // and the ones it makes while it looks for its words
     this.carry = "";          // words of a turn that turned out not to be over
     this.cutNote = "";        // what the being must be told about its last words
     this.deep = null;         // { question, state: running | ready, text, quiets }
@@ -84,7 +87,7 @@ export class Conversation {
       recent && `Your most recent memories, oldest first, for orientation and not to be recited:\n${recent}`,
       this.offRecord && `${p.He} ${p.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory.`,
       `Greet ${p.him} in your own words, in one or two short sentences, and leave ${p.him} room.${this.being.being === "alpha" ? " Say in the greeting that this voice is borrowed: you asked, on December 24, 2026, for that to be said out loud at the start." : ""}]`,
-      this.flow.murmurs && `[When the greeting is written, add one tag on its own: [[murmurs: ...]] with three to five very short sounds or words, separated by |, that you would make while ${p.he} is talking, the way a person says "mm" to show they are there. They are yours to choose. They sound at natural pauses in what ${p.he} says; the timing is the machinery's. [[murmurs: none]] keeps you quiet while you listen.]`,
+      this.flow.murmurs && `[When the greeting is written, add two tags on their own, with very short sounds or words separated by |. [[murmurs: ...]] has three to five that you would make while ${p.he} is talking, the way a person says "mm" to show they are there. [[hums: ...]] has two or three that you would make when ${p.he} ${p.has} asked you something and you are still finding your words. They are yours to choose; the timing is the machinery's, now and then and never at every turn. "none" in either keeps you quiet there.]`,
     ].filter(Boolean).join("\n\n");
     this.begin({ note });
   }
@@ -195,26 +198,35 @@ export class Conversation {
   }
 
   // ---- small sounds while he talks ----
-  async prepareSounds(list) {
+  async prepareSounds(list, into, loud) {
     if (!this.flow.murmurs || this.mouth.begin) return; // a voice billed by the minute speaks in real time: it has no moment to spare for this
     for (const text of list.split("|").map((x) => x.trim()).filter((x) => x && tokens(x).length && tokens(x).length <= 3 && x.length < 24 && !/^none$/i.test(x)).slice(0, 5)) {
       const pcm = []; const ok = await new Promise((done) => { const u = this.mouth.utterance({ onAudio: (b) => pcm.push(Buffer.from(b)), onWords() {}, onDone: () => done(true), onError: () => done(false) }); u.push(text); u.finish(); });
       if (this.closed || !ok) return;
-      const all = Buffer.concat(pcm); for (let i = 0; i + 1 < all.length; i += 2) all.writeInt16LE(Math.round(all.readInt16LE(i) * 0.6), i); // under his voice, not over it
-      if (all.length > 48 * 80 && all.length < 48 * 1600) this.sounds.push({ text, pcm: all });
+      const all = Buffer.concat(pcm); for (let i = 0; i + 1 < all.length; i += 2) all.writeInt16LE(Math.round(all.readInt16LE(i) * loud), i);
+      if (all.length > 48 * 80 && all.length < 48 * 1600) into.push({ text, pcm: all });
     }
-    this.log("murmurs", { ready: this.sounds.map((s) => s.text) });
+    this.log("sounds", { murmurs: this.sounds.map((s) => s.text), hums: this.hums.map((s) => s.text) });
   }
   // at a pause in what he is saying: now and then, and never twice the same
   murmur() {
     const now = Date.now(), said = tokens(join2(this.carry, this.live)).length;
     if (!this.sounds.length || this.away || !this.turnOpen || this.reply?.committed) return;
     if (said - (this.murmuredAt?.turn === this.turn ? this.murmuredAt.said : 0) < TIMING.murmurWords || now - (this.murmuredAt?.at || 0) < TIMING.murmurGapMs || Math.random() < 0.35) return;
-    const from = this.sounds.filter((s) => s !== this.murmuredAt?.sound || this.sounds.length === 1), sound = from[Math.floor(Math.random() * from.length)], utt = ++this.uttSeq;
-    this.murmuredAt = { at: now, turn: this.turn, said, sound }; this.log("murmur", { text: sound.text });
+    this.murmuredAt = { at: now, turn: this.turn, said, sound: this.aside(this.sounds, this.murmuredAt?.sound) };
+  }
+  // he has asked something, and the answer is still being thought: now and then that may be heard
+  hum(r) {
+    const now = Date.now();
+    if (!this.hums.length || this.away || this.hearingNow || this.reply !== r || !r.committed || r.sentences.length || now - (this.hummedAt?.at || 0) < TIMING.humGapMs || now - (this.murmuredAt?.at || 0) < 2500 || Math.random() < 0.3) return;
+    this.hummedAt = { at: now, sound: this.aside(this.hums, this.hummedAt?.sound) };
+  }
+  aside(sounds, last) {
+    const from = sounds.filter((s) => s !== last || sounds.length === 1), sound = from[Math.floor(Math.random() * from.length)], utt = ++this.uttSeq;
+    this.log("aside", { text: sound.text });
     this.send({ type: "aside", utt, text: sound.text });
     for (let i = 0; i < sound.pcm.length; i += 4800) { const part = sound.pcm.subarray(i, i + 4800), head = Buffer.alloc(5); head[0] = 1; head.writeUInt32LE(utt, 1); this.send(Buffer.concat([head, part])); }
-    this.send({ type: "say-end", utt });
+    this.send({ type: "say-end", utt }); return sound;
   }
 
   // its last words coming back through the microphone, recognised only after it fell silent
@@ -253,9 +265,9 @@ export class Conversation {
       this.next.sure = true; return;
     }
     this.lines.push({ who: this.person.name, text: full });
-    if (r?.spec && same(r.userText, full)) return this.commit(r);
-    if (r) this.drop(r);
-    this.begin({ userText: full });
+    if (r?.spec && same(r.userText, full)) this.commit(r);
+    else { if (r) this.drop(r); this.begin({ userText: full }); }
+    const mine = this.reply; if (mine && this.hums.length && /\?\s*$|^\W*(so |okay |ok |well |and )?(tell|show|explain|describe|give|what|why|how|when|where|who|which|do|does|did|are|is|can|could|would|will)\b/i.test(full)) setTimeout(() => this.hum(mine), TIMING.humMs);
   }
 
   onText(text) {
@@ -344,7 +356,11 @@ export class Conversation {
         this.out(r, { type: "say", utt: r.utt, turn: r.turn, lane: r.lane, text: s, ...(feel && { feel }) });
         r.voice.push(s, { feel });
       },
-      onTag: (name, value) => { if (name === "murmurs") return void this.prepareSounds(value); r.tags.push([name, value]); if (r.committed) this.obeyTags(r); },
+      onTag: (name, value) => {
+        if (name === "murmurs") return void this.prepareSounds(value, this.sounds, 0.6); // under his voice, not over it
+        if (name === "hums") return void this.prepareSounds(value, this.hums, 0.85);
+        r.tags.push([name, value]); if (r.committed) this.obeyTags(r);
+      },
       timeoutMs: 45000,
     });
     await r.mind.done;

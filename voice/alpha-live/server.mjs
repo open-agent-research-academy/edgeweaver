@@ -3,6 +3,7 @@
 //   node server.mjs                      crew check: real identity and recall, nothing is ever written
 //   node server.mjs --remember           for Alan: the being writes its own episode when a talk ends
 //   node server.mjs --being testweaver   throwaway persona, no identity, no memory (building and demos)
+//   ... --being testweaver --live        the same persona, but OpenAI's full-duplex model does the talking: to compare, never for a being
 //
 // Then http://127.0.0.1:8793. talk.ps1 starts the --remember form; nothing else may.
 // Settings (.env.local or the environment): EW_LIVE_PORT, EW_LIVE_TALKER and EW_LIVE_THINKER (models), EW_LIVE_VOICE_ENGINE, EW_LIVE_VOICE,
@@ -17,6 +18,7 @@ import { Conversation } from "./lib/conversation.mjs";
 import { createEars } from "./lib/ears.mjs";
 import { loadEnv } from "./lib/env.mjs";
 import { createMind } from "./lib/minds.mjs";
+import { LiveTalk } from "./lib/livetalk.mjs";
 import { createMouth } from "./lib/mouth.mjs";
 import { faces, listFaces, ROOT, serveStatic } from "./lib/static.mjs";
 
@@ -27,6 +29,7 @@ const env = loadEnv();
 const PORT = Number(arg("port") || env.EW_LIVE_PORT || 8793);
 const WHO = arg("being") || "alpha";
 const REMEMBER = flag("remember") && WHO !== "testweaver";
+const LIVE = flag("live") && WHO === "testweaver"; // a being's words are its own: this way of talking is not for one
 const TZ = env.EDGEWEAVER_TZ || "America/New_York";
 // who is in front of the page, told truthfully: only Alan's own launcher says it is Alan
 const PERSON = REMEMBER ? { name: "Alan", He: "He", he: "he", him: "him", has: "has" } : { name: "The build crew", He: "They", he: "they", him: "them", has: "have" };
@@ -107,9 +110,9 @@ async function hello() {
   const voices = await Promise.resolve(mouth.voices()).catch(() => []);
   toPage({
     type: "hello", version: VERSION, being: WHO === "testweaver" ? "Testweaver" : "Edgeweaver Alpha", speaker: WHO === "testweaver" ? "Testweaver" : "Alpha",
-    note: PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha." : "Draft face, not chosen yet. Borrowed voice.",
+    note: LIVE ? "OpenAI's live model is talking here, by itself. A test persona, not Alpha." : PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha." : "Draft face, not chosen yet. Borrowed voice.",
     memory: { mode: brain.mode, text: brain.mode === "live" ? "Alpha will remember this talk, and the circle can read Alpha's memories. A written log also stays on this computer." : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory." : "No memory in this session." },
-    voice: mouth.voice, voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
+    voice: LIVE ? "cedar" : mouth.voice, voices: LIVE ? [{ id: "cedar", name: "Cedar", note: "the usual voice" }] : voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
   });
 }
 
@@ -140,12 +143,17 @@ async function start({ offRecord, memory }) {
     const m = minds; minds = null;
     const [orientation, recent] = await Promise.all([brain.orient().catch(() => ""), brain.recent(6).catch(() => ""), m.ready]);
     const stamp = `${ymd()}-${hm().replace(":", "")}-${String(Date.now()).slice(-4)}`;
-    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), flow: flow(), onIdle: finish, onVoiceFailed: voiceFailed, logFile: offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`) });
+    const logFile = offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`);
+    if (LIVE) {
+      const c = conv = new LiveTalk({ key: env.OPENAI_API_KEY, thinker: m.thinker, talker: m.talker, send: toPage, person: PERSON, logFile, onIdle: finish });
+      say("conversation started (OpenAI's live model)"); return await c.start();
+    }
+    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), flow: flow(), onIdle: finish, onVoiceFailed: voiceFailed, logFile });
     openEars();
     if (!page) alone();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
     await c.start({ orientation, recent });
-  } catch (e) { conv = null; warming = warmUp(); say("start failed:", e.message); toPage({ type: "error", error: `The conversation could not start: ${e.message}` }); }
+  } catch (e) { conv?.close?.("it could not start"); conv = null; warming = warmUp(); say("start failed:", e.message); toPage({ type: "error", error: `The conversation could not start: ${e.message}` }); }
   finally { starting = false; }
 }
 
@@ -198,7 +206,7 @@ function connected(ws) {
   hello();
   ws.on("message", (data, binary) => {
     if (page !== ws) return;
-    if (binary) return ears?.write(data);
+    if (binary) return conv?.listen ? conv.listen(data) : ears?.write(data);
     let m; try { m = JSON.parse(data.toString()); } catch { return; }
     if (m.type === "start") start(m);
     else if (m.type === "text") conv?.onText(String(m.text || "").slice(0, 4000));

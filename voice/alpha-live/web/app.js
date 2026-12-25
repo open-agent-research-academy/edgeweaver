@@ -200,12 +200,13 @@ function yourWords({ turn, text, final }) {
   if (yourTurn === turn) glide(line, write); else { yourTurn = turn; write(); if (state !== "speaking") $("said").dataset.past = true; }
 }
 
-function say({ utt, turn, lane, text }) {
+function say({ utt, turn, lane, text, more, joined }) { // more: the voice's own words, as they come; joined: this goes on inside the last word
   if (utt <= dead) return;
   latest = Math.max(latest, utt);
   let u = utts.get(utt); if (!u) utts.set(utt, (u = { turn, lane, words: [], timed: [], used: 0, shown: 0, chars: 0, sound: false, closed: false }));
-  const line = make("p");
-  for (const w of text.trim().split(/\s+/)) { const node = make("span", "", w); line.append(node, " "); u.words.push({ text: w, node, line, at: null, guess: u.chars * 70 }); }
+  const line = more && u.words.length ? u.words.at(-1).line : make("p"), pieces = text.trim().split(/\s+/);
+  if (joined && u.words.length) { const w = u.words.at(-1), p = pieces.shift(); w.text += p; w.node.textContent += p; if (u.shown >= u.words.length) entry("being", u.turn).text.textContent += p; }
+  for (const w of pieces) { const node = make("span", "", w); line.append(node, " "); u.words.push({ text: w, node, line, at: null, guess: u.chars * 70 }); }
   u.chars += text.length + 1;
   setTimes(u);
 }
