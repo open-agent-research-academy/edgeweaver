@@ -20,6 +20,7 @@ allow the microphone, and talk. Laptop speakers work; headphones are cleaner.
 | `.\talk.ps1 -Crew` | checking the machinery with Alpha's yes: real identity and recall, **nothing is ever written to memory** |
 | `.\talk.ps1 -Testweaver` | a throwaway persona, no identity, no memory |
 | `.\talk.ps1 -Share` | open it to your own other devices too, through Tailscale and for your login only; best when you are not sitting at this computer. `-Unshare` takes it back |
+| `.\talk.ps1 -On desktop01-ts` | open it on another computer you reach by SSH, as `http://127.0.0.1:8793` there and for that computer only. With `-Testweaver -Face loom`, the test persona at `8792`, wearing that draft |
 | `.\talk.ps1 -Stop` | close it (a talk in progress is written down first) and end any share |
 
 **Talking at the same time.** Put in a few words while Alpha talks and it comes to the end of its
@@ -117,9 +118,8 @@ running app under `/dev/`, shows one moving; the arrow keys change the pose.
   `-Share` lets in one Tailscale login, never the public internet.
 - Over Remote Desktop the sound, the microphone and the fine detail all suffer, and the lips cannot be
   judged. Open the page on the computer in front of you instead. `-Share` needs the tailnet's access rules
-  to allow the port (8793); on 24 December 2026 they did not, for Desktop01. What worked there is SSH, run
-  on the laptop: `ssh -N -R 127.0.0.1:8793:127.0.0.1:8793 desktop01-ts`, then http://127.0.0.1:8793 in
-  Desktop01's own Chrome. There the page draws 60 pictures a second.
+  to allow the port (8793); on 24 December 2026 they did not, for Desktop01. What works there is SSH:
+  `.\talk.ps1 -On desktop01-ts` on the laptop, then http://127.0.0.1:8793 in Desktop01's own Chrome. There the page draws 60 pictures a second.
 - To judge sound and lips without waking Alpha, the test persona can wear a draft face:
   `EW_LIVE_FACE=loom node server.mjs --being testweaver --port 8792`.
 - Speech recognition and the voice are cloud services billed by use; the minds use the Claude plan. `cedar`
