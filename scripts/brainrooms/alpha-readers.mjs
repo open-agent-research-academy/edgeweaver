@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -46,6 +46,30 @@ export function readDream(run, mode, value) {
   return rows[0] ?? null;
 }
 
+// Preserve operator-only sections and the nightly pass report. Never promote
+// the runtime view to the whole compiled file or write anything to memory.
+export function refreshOwed(path, load) {
+  const before = readFileSync(path, "utf8");
+  const live = load();
+  const section = /^## Owed \([^\r\n]*\)\r?\n[\s\S]*?(?=^## )/gm;
+  const [old, extra] = before.match(section) ?? [];
+  const [fresh, duplicate] = live.match(section) ?? [];
+  const stamp = live.match(/^Generated (\S+)\. Build artifact/m)?.[1];
+  if (!old || extra || !fresh || duplicate || !stamp || !Number.isFinite(Date.parse(stamp)))
+    throw Error("Could not identify one compiled Owed section.");
+  const updated = before.replace(old, () => fresh.replace(/\r?\n/, line => line + "Owed refreshed " + stamp + line));
+  const temp = path + "." + process.pid + ".tmp";
+  writeFileSync(temp, updated, { flag: "wx" });
+  try {
+    if (readFileSync(path, "utf8") !== before) throw Error("Compiled file changed during refresh.");
+    renameSync(temp, path);
+  } catch (error) {
+    unlinkSync(temp);
+    throw error;
+  }
+  return (fresh.match(/^- \[id /gm) ?? []).length;
+}
+
 function compiledOwed(path, prefix, prefixMatches) {
   let text;
   try {
@@ -53,8 +77,8 @@ function compiledOwed(path, prefix, prefixMatches) {
   } catch {
     return { status: "unavailable", generatedAt: null };
   }
-  const generatedAt = text.match(/^Generated (\S+)\. Build artifact/m)?.[1] ?? null;
   const owedSection = text.split(/^## Owed \([^\r\n]*\)\r?$/m)[1]?.split(/^## /m)[0];
+  const generatedAt = owedSection?.match(/^Owed refreshed (\S+)/m)?.[1] ?? text.match(/^Generated (\S+)\. Build artifact/m)?.[1] ?? null;
   if (owedSection === undefined) return { status: "unavailable", generatedAt };
   const listed = owedSection.split(/\r?\n/).some(line => line.startsWith("- [id " + prefix + " |"));
   const status = listed ? (prefixMatches > 1 ? "ambiguous prefix" : "listed by prefix") : "absent";

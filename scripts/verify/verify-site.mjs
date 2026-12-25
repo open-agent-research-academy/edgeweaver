@@ -91,7 +91,7 @@ const navBySlug = new Map(navRecords.map((p) => [p.slug, p]));
 
 // ---- check 1: builder freshness + determinism -------------------------------
 try {
-  execFileSync(process.execPath, [join(REPO, "scripts", "site", "build-site.mjs"), "--check"], { encoding: "utf8" });
+  execFileSync(process.execPath, [join(REPO, "scripts", "site", "build-site.mjs"), "--check", ...(RELEASE || AGAINST_LIVE ? [] : ["--committed-edition"])], { encoding: "utf8" });
 } catch (e) {
   problems.push(`check 1 (builder --check): stale or failing:\n    ${String((e.stdout || "") + (e.stderr || "")).trim().split("\n").join("\n    ")}`);
 }

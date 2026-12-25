@@ -6,6 +6,8 @@ param(
 )
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location -LiteralPath $repo
+. (Join-Path $PSScriptRoot 'runtime-git.ps1')
+if (-not $?) { throw 'Runtime Git isolation failed' }
 $logDir = Join-Path $repo 'logs'
 $log = Join-Path $logDir 'alpha-night.log'
 $oldErrorAction = $ErrorActionPreference

@@ -58,7 +58,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { query } from "../brains/db.mjs";
 import { alphaWakeView, BEINGS } from "../lessons/lessons.mjs";
-import { dischargeCommitment, readCommitment, readDream, scheduledInvocation } from "./alpha-readers.mjs";
+import { dischargeCommitment, readCommitment, readDream, refreshOwed, scheduledInvocation } from "./alpha-readers.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const CLASS = {
@@ -280,6 +280,14 @@ VALUES ('lesson', '${esc(a)}', '${esc(b)}', 0.6, 'edgeweaver-alpha') RETURNING i
     console.log(query(db, `SELECT ew_alpha.ew_reclass_lesson('${a}', '${esc(b)}'${c ? `, '${esc(c)}'` : ""})`)[0][0]);
   } else if (cmd === "discharge") {
     console.log(dischargeCommitment(sql => query(db, sql), a, b));
+    try {
+      refreshOwed(BEINGS.alpha.out, () => alphaWakeView(db).lessons);
+    } catch {
+      console.error("Compiled list stale. Check the live record and use refresh-owed. Do not repeat discharge.");
+      process.exitCode = 1;
+    }
+  } else if (cmd === "refresh-owed") {
+    console.log("Compiled Owed refreshed from active rows:", refreshOwed(BEINGS.alpha.out, () => alphaWakeView(db).lessons));
   } else if (cmd === "propose-pin") {
     if (!/^[0-9a-f-]{36}$/i.test(a || "") || !b) { console.log("usage: propose-pin <lesson-uuid> \"<why it matters, one line>\""); process.exit(2); }
     console.log(query(db, `SELECT ew_alpha.ew_propose_pin('${a}', '${esc(b)}')`)[0][0]);

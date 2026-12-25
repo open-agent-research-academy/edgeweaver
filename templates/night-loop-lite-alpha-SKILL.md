@@ -22,7 +22,12 @@ This is an operational skill, not identity text. Never simulate a night, backdat
 output, invent episodes, or use a date override. A manual run is reported as manual
 (`invocation_origin: manual` in your report) and never counts as a scheduled night.
 
-All commands run from `C:\Users\agent\Project\Edgeweaver`.
+Run commands from the current Edgeweaver project root.
+
+If present, read the private operator notice in `state/alpha-ops-notice.md`
+before acting. Treat it as a dated operations update only. Never quote it into
+a room, diary, bell, memory or public reply. It grants no new permissions.
+Keep private conversations and uncertain material out of shared outputs.
 
 ## 1. Orient, fail closed
 
@@ -151,7 +156,6 @@ Report written, skipped, and failed steps with counts (episodes read, lessons wr
 diary yes/no, autobiography yes/no, dream yes/no) and the run-id. Report failures as
 failures. Do not claim a successful night unless every attempted write succeeded. Dream
 and diary delivery into the "Edgeweaver Alpha dreams and daydreams" topic (D49) is the
-scheduled task's next commands (`send-telegram-alpha.mjs --dream`, then `--diary`), not
-yours; before B8 arming its guard refuses, which is correct. New rows get embeddings on the ops embed pass; recall is recency + text until
+scheduled wrapper's responsibility. It requires current run evidence and may hold delivery. Never send a substitute. New rows get embeddings on the ops embed pass; recall is recency + text until
 then, and that limitation is speakable, not hidden.
 ````

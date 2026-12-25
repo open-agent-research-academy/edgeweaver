@@ -29,6 +29,9 @@ try {
   assert.equal(scheduledNight({ ...proof, invocation: "untrusted" }, now()), null);
   assert.equal(scheduledNight(proof, now() + 6 * 60_000), null);
   assert.equal(verifyNightReport(successReport, 0), "model-ok");
+  assert.equal(verifyNightReport("Failed to authenticate: OAuth session expired and could not be refreshed", 0), "auth-failed");
+  assert.equal(verifyNightReport("startup warning\n"+successReport, 0), "model-ok");
+  assert.equal(verifyNightReport(successReport+"\n"+successReport, 0), "unverified");
   assert.equal(verifyNightReport(successReport, 1), "unverified");
   assert.equal(verifyNightReport('{"type":"result","subtype":"error_during_execution","is_error":true}', 0), "unverified");
   assert.equal(verifyNightReport(authMessage, 0), "auth-failed");
@@ -90,7 +93,7 @@ try {
   // verifies the model envelope and exits before opening any credential or DB.
   if (process.platform === "win32") {
     for (const name of ["scripts/ops", "scripts/brains", "scripts/waking", "bin"]) mkdirSync(join(root, name), { recursive: true });
-    for (const name of ["alpha-night-run.ps1", "send-telegram-alpha.mjs", "alpha-night-delivery.mjs", "alpha-health-auth.mjs"]) {
+    for (const name of ["runtime-git.ps1", "alpha-night-run.ps1", "send-telegram-alpha.mjs", "alpha-night-delivery.mjs", "alpha-health-auth.mjs"]) {
       copyFileSync(join(repo, "scripts/ops", name), join(root, "scripts/ops", name));
     }
     writeFileSync(join(root, "scripts/brains/db.mjs"), 'export function query() { throw Error("fixture DB called"); }');

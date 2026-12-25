@@ -16,6 +16,8 @@ $env:MCP_TIMEOUT = '120000'
 $env:CLAUDE_CODE_DISABLE_TERMINAL_TITLE = '1'
 $host.UI.RawUI.WindowTitle = 'EdgeweaverAlphaTelegram'
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+. (Join-Path $PSScriptRoot 'runtime-git.ps1')
+if (-not $?) { throw 'Runtime Git isolation failed' }
 # FORK ROLLED BACK (2026-07-29): the fork's first real channel session (12:18 relaunch)
 # journaled inbound updates but never delivered them into the session - Alan's messages
 # 124/126 sat unanswered while outbound replies worked. Stock plugin restored per the

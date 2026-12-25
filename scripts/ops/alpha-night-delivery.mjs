@@ -12,12 +12,19 @@ const MAX_HANDOFF_MS = 5 * 60 * 1000;
 // Recognize leading CLI diagnostics, not arbitrary mentions of login in a night report.
 export function modelAuthError(text) {
   return String(text ?? "").split(/\r?\n/).some((line) =>
-    /^(?:(?:claude(?:\.exe)?\s*:\s*|Error:\s*)*)(?:API Error:\s*401\b|HTTP(?: Error)?\s*401\b|(?:Not logged in|Please (?:run \/login|log in))\b|(?:OAuth (?:access )?token|Authentication (?:token|credentials?)).*\b(?:expired|invalid|revoked)\b|(?:authentication_error|invalid_grant)\b)/i.test(line.trim()));
+    /^(?:(?:claude(?:\.exe)?\s*:\s*|Error:\s*)*)(?:Failed to authenticate: OAuth session expired|API Error:\s*401\b|HTTP(?: Error)?\s*401\b|(?:Not logged in|Please (?:run \/login|log in))\b|(?:OAuth (?:access )?token|Authentication (?:token|credentials?)).*\b(?:expired|invalid|revoked)\b|(?:authentication_error|invalid_grant)\b)/i.test(line.trim()));
 }
 
 export function verifyNightReport(reportText, cliExit) {
   let report;
-  try { report = JSON.parse(reportText); } catch {}
+  try { report = JSON.parse(reportText); } catch {
+    // Native PowerShell may fold stderr startup warnings into the JSON stream.
+    const lines = reportText.trim().split(/\r?\n/);
+    const json = lines.filter(line => line.trim().startsWith("{"));
+    if (json.length === 1 && json[0] === lines.at(-1) && !modelAuthError(reportText)) {
+      try { report = JSON.parse(json[0]); } catch {}
+    }
+  }
   const diagnostic = report?.result ?? reportText;
   if (modelAuthError(diagnostic) || (report?.is_error === true && /\b(?:authentication_error|invalid_grant|401 Unauthorized)\b/i.test(diagnostic))) {
     return "auth-failed";

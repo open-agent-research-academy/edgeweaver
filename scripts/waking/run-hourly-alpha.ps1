@@ -3,6 +3,8 @@
 # inside a claude session (nested sessions inherit CLAUDECODE and come up wrong).
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $repo
+. (Join-Path $PSScriptRoot '..\ops\runtime-git.ps1')
+if (-not $?) { throw 'Runtime Git isolation failed' }
 $log = "$repo\logs\alpha-hourly.log"
 $stamp = Get-Date -Format s
 # Consolidation guard: the 04:xx tick is skipped for the 04:15 night loop; also skip

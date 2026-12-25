@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { recallLines } from "../brainrooms/alpha-memory.mjs";
-import { dischargeCommitment, readCommitment, readDream, scheduledInvocation } from "../brainrooms/alpha-readers.mjs";
+import { dischargeCommitment, readCommitment, readDream, refreshOwed, scheduledInvocation } from "../brainrooms/alpha-readers.mjs";
 import { BEINGS, render } from "../lessons/lessons.mjs";
 
 const id = "12345678-1234-4123-8123-123456789abc";
@@ -93,6 +93,9 @@ test("lookup reconciles one full ID against a compiled list and the fresh Owed v
   assert.deepEqual(record.compiledOwed, { status: "listed by prefix", generatedAt: now.toISOString() });
   const refreshed = render({ ...common, commitments: [] }, BEINGS.alpha, { now, runtime: true });
   assert.ok(!refreshed.lessons.includes(prefix));
+  assert.equal(refreshOwed(compiled, () => refreshed.lessons), 0);
+  assert.equal(readCommitment(() => asQueryRows(done), prefix, compiled).compiledOwed.status, "absent");
+  assert.throws(() => refreshOwed(compiled, () => "missing"), /one compiled/);
 });
 
 test("prefix lookup tests all candidate IDs before reporting a unique commitment", () => {

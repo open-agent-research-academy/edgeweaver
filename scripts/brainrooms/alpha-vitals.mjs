@@ -88,14 +88,14 @@ const snap = query(db, `SELECT
   (SELECT coalesce(extract(day FROM now() - max(last_confirmed_at))::int::text, 'never') FROM ew_alpha.agent_memories),
   (SELECT count(*) FILTER (WHERE embedding IS NOT NULL) || ' of ' || count(*) FROM ew_alpha.thoughts),
   (SELECT count(*) FROM ew_alpha.thoughts WHERE source_type IN ('edge','experiment','self_belief','distinction')),
-  (SELECT count(*) FILTER (WHERE discharged_at IS NULL) || ' open, ' || count(*) FILTER (WHERE discharged_at IS NULL AND due_at < now()) || ' overdue' FROM ew_alpha.ew_lesson_weights WHERE load_class='commitment'),
+  (SELECT count(*) FILTER (WHERE discharged_at IS NULL) || ' open, ' || count(*) FILTER (WHERE discharged_at IS NULL AND due_at < now()) || ' overdue' FROM ew_alpha.ew_lesson_weights w JOIN ew_alpha.agent_memories m ON m.id=w.memory_id WHERE w.load_class='commitment' AND m.lifecycle_status='active'),
   (SELECT count(*) FROM ew_alpha.ew_lesson_weights WHERE pinned_by IS NOT NULL),
   (SELECT count(*) FROM ew_alpha.ew_lesson_weights WHERE class_set_by LIKE 'seat:%'),
   (SELECT (now() AT TIME ZONE '${TZ}')::date)`)[0];
 
 const cols = [["week of", null], ["conv", "conv"], ["days talked", "convDays"], ["hourly", "hourly"], ["nights", "nights"],
   ["lessons", "lessons"], ["seat-taught", "taught"], ["confirmed", "confirmed"], ["disputed", "disputed"],
-  ["promises kept", "kept"], ["soul opened", "soulOpened"], ["soul merged", "soulMerged"]];
+  ["promises closed", "kept"], ["soul opened", "soulOpened"], ["soul merged", "soulMerged"]];
 let keys = [...weeks.keys()].sort();
 if (last > 0) keys = keys.slice(-last);
 const lines = [];

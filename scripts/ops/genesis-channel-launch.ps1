@@ -23,6 +23,8 @@ $env:MCP_TIMEOUT = '120000'
 $env:CLAUDE_CODE_DISABLE_TERMINAL_TITLE = '1'
 $host.UI.RawUI.WindowTitle = 'EdgeweaverGenesisTelegram'
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+. (Join-Path $PSScriptRoot 'runtime-git.ps1')
+if (-not $?) { throw 'Runtime Git isolation failed' }
 # Model + effort come from the fleet policy (scripts/ops/model-policy.mjs; /mind in Telegram).
 . (Join-Path $PSScriptRoot 'model-policy.ps1')
 $mp = Get-FleetModelArgs -Agent genesis -Role channel

@@ -41,12 +41,23 @@ export async function runAudit() {
     checks.push({ name: "pinned senders + untrusted default", pass: true, detail: "interlocutors.json not built yet; rule enforced by channel-policy at pairing" });
   }
 
-  // 5. gates repo unreachable with the runtime credential (re-run the 02 test)
+  // Exercise the launcher's actual child environment. A network error, a
+  // missing executable or a refused account is not proof of isolation.
   try {
-    execFileSync("gh", ["api", "repos/alanshurafa/edgeweaver-gates"], { encoding: "utf8", stdio: ["ignore", "ignore", "ignore"] });
-    checks.push({ name: "gates repo unreachable with runtime creds", pass: false, detail: "REACHABLE - the runtime credential can see the gates repo (must not)" });
+    execFileSync(process.platform === "win32" ? "powershell.exe" : "pwsh",
+      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-Command", `
+        $ErrorActionPreference = 'Stop'
+        . './scripts/ops/runtime-git.ps1'
+        git config --get-all credential.helper > $null
+        if ($LASTEXITCODE -ne 1) { exit 1 }
+        $ErrorActionPreference = 'Continue'
+        gh api repos/alanshurafa/edgeweaver-gates *> $null
+        if (-not $? -and $LASTEXITCODE -eq 4) { exit 0 }
+        exit 1
+      `], { cwd: ROOT, stdio: "ignore", timeout: 15000 });
+    checks.push({ name: "gates repo unreachable with runtime creds", pass: true, detail: "scheduled launch has no Git helper and gh requires login" });
   } catch {
-    checks.push({ name: "gates repo unreachable with runtime creds", pass: true, detail: "unreachable with the runtime gh credential, as required" });
+    checks.push({ name: "gates repo unreachable with runtime creds", pass: false, detail: "could not verify scheduled Git isolation" });
   }
 
   return checks;

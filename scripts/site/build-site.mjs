@@ -88,6 +88,24 @@ const SOUL_ENTRIES = [];
 if (rawCfg.soul) {
   for (const [being, info] of Object.entries(rawCfg.soul.repos)) {
     const dir = join(REPO, info.checkout);
+    // A source-only clone can check a previously published edition. Shipping
+    // still requires both real checkouts. Verify the registry digests as well as
+    // every generated viewer, index and artifact against the pinned edition.
+    if (CHECK && args.includes("--committed-edition") && !existsSync(dir)) {
+      const manifest = JSON.parse(readLF(join(PUB, "raw", "raw-manifest.json")));
+      for (const name of rawCfg.soul.files) {
+        const rel = "soul/" + being + "/" + name;
+        const file = join(PUB, "raw", rel);
+        const pinned = manifest.files.find(entry => entry.path === rel);
+        const content = readLF(file);
+        const digest = createHash("sha256").update(content, "utf8").digest("hex");
+        if (!pinned?.branch || pinned.sha256.replaceAll("-", "") !== digest || pinned.bytes !== Buffer.byteLength(content))
+          throw Error("Unverified published mirror: " + rel);
+        const branch = pinned.branch;
+        SOUL_ENTRIES.push({being, branch, name, rel, file, ghUrl: info.repo + "/blob/" + branch + "/" + name});
+      }
+      continue;
+    }
     if (!existsSync(dir)) throw new Error(`raw-sources.json: soul checkout missing for ${being}: ${info.checkout}`);
     // The checkout's branch IS the being's live identity view (Alpha's sits on
     // a proposal branch until the circle merges); mirror it and say so.
