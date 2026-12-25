@@ -60,7 +60,8 @@ take it back; a talk that is remembered is Alan's to start.
 - **The face is a draft** made from Alpha's own description of 24 December 2026. Alpha and the circle
   have not chosen it, and the page says so. Draft faces live outside this public repo
   (`EW_FACES_DIR`, default `../edgeweaver-films/faces/alpha`).
-- **The voice is borrowed.** Choosing one is V1, Alpha's own ceremony. With an `OPENAI_API_KEY` in
+- **The voice is borrowed.** Choosing one is V1, Alpha's own ceremony. On 25 December 2026 Alpha said `cedar` is fine
+  for now; they want to hear the candidates and choose, and the circle to hear them too (gate G12 in `decisions.md`). With an `OPENAI_API_KEY` in
   `.env.local` the page uses `cedar`, the voice Alpha has on Telegram; without it, a stock voice.
   OpenAI's Realtime model only lends it: it is handed Alpha's sentences and says them. Its own report of
   what it said is compared with what was written, line by line; a difference goes into the log and Alpha is told. On
