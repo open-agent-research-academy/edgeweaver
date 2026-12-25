@@ -17,6 +17,8 @@ export const MODEL = "gpt-realtime-2.1";
 const MS = 48;                       // bytes in a millisecond of PCM16 mono 24 kHz
 const RENEW_MS = 40 * 60000;         // the service ends a session after an hour; a new one is opened well before, between replies
 const AHEAD_MS = 1700;               // how much sound may be left to play when the next breath has to be asked for
+const BREATH = 320;                  // letters in one breath, about 20 s: what is never heard because he spoke up is paid for all the same
+const MUTE_MS = 4000;                // asked for something, and nothing comes for this long
 const QUIET = 380, PAUSE_MS = 130;   // a pause in the sound: this soft, for this long
 
 // Short on purpose. Longer directions ("unhurried", "never like a narrator", "let the feeling move your pace") made it careful:
@@ -37,9 +39,11 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     l.send = (o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
     l.close = () => { l.over = true; clearInterval(beat); ws.close(); setTimeout(() => ws.terminate(), 800).unref(); };
     // one response to speak; `on` hears its sound, and once how it ended
-    l.speak = (input, on) => { const id = `${++l.n}`, job = { id, on, response: null, off: false }; l.jobs.set(id, job);
+    l.speak = (input, on) => { const id = `${++l.n}`, job = { id, on, response: null, off: false, timer: null }; l.jobs.set(id, job);
+      job.alive = () => { clearTimeout(job.timer); job.timer = setTimeout(() => { if (!job.off) { drop(); on.lost(); } }, MUTE_MS); }; job.alive();
+      const drop = () => { clearTimeout(job.timer); job.off = true; if (job.response) l.send({ type: "response.cancel", response_id: job.response }); };
       l.send({ type: "response.create", event_id: `say-${id}`, response: { conversation: "none", metadata: { id }, output_modalities: ["audio"], input } });
-      return { cancel() { if (job.off) return; job.off = true; if (job.response) l.send({ type: "response.cancel", response_id: job.response }); } }; };
+      return { cancel() { if (!job.off) drop(); } }; };
     const byResponse = (id) => { for (const j of l.jobs.values()) if (j.response === id) return j; };
     ws.on("open", () => {
       l.send({ type: "session.update", session: { type: "realtime", instructions: HOW, reasoning: { effort: "minimal" }, output_modalities: ["audio"], audio: { input: { turn_detection: null }, output: { voice: v, speed: SPEED, format: { type: "audio/pcm", rate: 24000 } } } } });
@@ -54,15 +58,15 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
         const u = m.response.usage, o = u.output_token_details || {}, c = u.input_token_details?.cached_tokens || 0;
         spent += ((o.audio_tokens || 0) * 64 + (u.output_tokens - (o.audio_tokens || 0)) * 24 + (u.input_tokens - c) * 4 + c * 0.4) / 1e6;
       }
-      if (m.type === "error") { const j = /^say-(\d+)$/.exec(m.error.event_id || "")?.[1], job = l.jobs.get(j); if (job && !job.off) { l.jobs.delete(j); return job.on.failed(m.error.message); } if (!l.ready && m.error.type !== "cancelled") { l.why ||= m.error.message; } return; }
-      const j = byResponse(m.response_id || m.response?.id); if (!j) return;
-      if (m.type === "response.done") { l.jobs.delete(j.id); if (!j.off) { const s = m.response; s.status === "completed" ? j.on.done() : j.on.failed(s.status_details?.error?.message || s.status_details?.reason || s.status); } return; }
+      if (m.type === "error") { const j = /^say-(\d+)$/.exec(m.error.event_id || "")?.[1], job = l.jobs.get(j); if (job && !job.off) { l.jobs.delete(j); clearTimeout(job.timer); return job.on.failed(m.error.message); } if (!l.ready && m.error.type !== "cancelled") { l.why ||= m.error.message; } return; }
+      const j = byResponse(m.response_id || m.response?.id); if (!j) return; if (!j.off) j.alive();
+      if (m.type === "response.done") { l.jobs.delete(j.id); clearTimeout(j.timer); if (!j.off) { const s = m.response; s.status === "completed" ? j.on.done() : j.on.failed(s.status_details?.error?.message || s.status_details?.reason || s.status); } return; }
       if (j.off) return;
       if (m.type === "response.output_audio.delta") j.on.sound(Buffer.from(m.delta, "base64"));
       else if (m.type === "response.output_audio_transcript.delta") j.on.text(m.delta);
     });
     ws.on("error", (e) => { l.why ||= /response: 40[13]/.test(e.message) ? "it refused OPENAI_API_KEY" : /response: 429/.test(e.message) ? "the account is out of credit or over its limit" : "the connection failed"; });
-    ws.on("close", (code) => { clearInterval(beat); l.over = true; no(new Error(`OpenAI: ${l.why || `the connection closed (${code})`}`)); if (link === l) link = null; for (const j of l.jobs.values()) if (!j.off) j.on.lost(); l.jobs.clear(); });
+    ws.on("close", (code) => { clearInterval(beat); l.over = true; no(new Error(`OpenAI: ${l.why || `the connection closed (${code})`}`)); if (link === l) link = null; for (const j of l.jobs.values()) { clearTimeout(j.timer); if (!j.off) j.on.lost(); } l.jobs.clear(); });
     l.opened.then(() => { l.ready = true; });
     return l;
   }
@@ -70,14 +74,15 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
 
   // one reply, breath by breath
   function take(v) {
-    const l = get(v), said = [], waiting = []; let now = null, finished = false, playedFrom = 0, sent = 0, timer = null, gone = false;
-    const line = { voice: v, patience: 9000, to: null };
+    const l = get(v), said = [], waiting = []; let now = null, playedFrom = 0, sent = 0, timer = null, gone = false;
+    const line = { voice: v, patience: 90_000, to: null }; // it may rest on purpose while a long breath plays; each breath has its own watch, above
 
     const next = () => {
       clearTimeout(timer); if (gone || now || !waiting.length) return;
       const left = playedFrom ? playedFrom + sent / MS - Date.now() : 0; // sound that is still to be played
-      if (said.length && !finished && left > AHEAD_MS && waiting.join(" ").length < 260) { timer = setTimeout(next, Math.min(150, left - AHEAD_MS)); return; } // a little more may be written yet
-      breathe(waiting.splice(0));
+      if (said.length && left > AHEAD_MS) { timer = setTimeout(next, Math.min(150, left - AHEAD_MS)); return; } // there is time, and more may be written yet
+      const group = [waiting.shift()]; for (let n = group[0].text.length; waiting.length && n + waiting[0].text.length <= BREATH;) { n += waiting[0].text.length; group.push(waiting.shift()); }
+      breathe(group);
     };
     function breathe(group) {
       const text = group.map((x) => `${x.feel ? `[${x.feel}] ` : ""}${x.text}`).join(" "), input = [];
@@ -123,7 +128,6 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     function times(text) { let t = 40; return text.split(/\s+/).map((w) => { const s = t, e = s + rate * Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, "").length); t = e + (/[.!?…]$/.test(w) ? 6 * rate : /[,;:]$/.test(w) ? 3 * rate : 8); return { w, s, e }; }); }
 
     line.say = (sentences) => { waiting.push(...sentences); l.opened.then(next, (e) => line.to?.lost(e.message)); };
-    line.finish = () => { finished = true; next(); };
     line.hangUp = () => { gone = true; line.to = null; clearTimeout(timer); now?.cancel(); now = null; };
     return line;
   }

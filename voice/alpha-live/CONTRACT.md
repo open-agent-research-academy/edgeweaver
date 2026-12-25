@@ -106,15 +106,18 @@ createEars({ apiKey, sampleRate: 16000, keyterms: [], on: {
   -> { write(pcmBuffer), close() }
 
 // lib/mouth.mjs
-await createMouth({ env, engine, voice })          // engine: 'cartesia' | 'elevenlabs' | 'openai'
-  -> { engine, voice, voices(), setVoice(id), utterance({ onAudio(pcmBuffer), onWords([{ w, s, e }]), onSentence({ ms }), onDone(), onError(err) }), close() }
+await createMouth({ env, engine, voice })          // engine: 'openai' (lib/realtime.mjs) | 'flux' and 'deepgram' | 'cartesia' | 'elevenlabs'
+  -> { engine, voice, voices(), setVoice(id), utterance({ onAudio(pcmBuffer), onWords([{ w, s, e }]), onSentence({ ms }), onSaid({ asked, said, exact }), onDone(), onError(err) }),
+       begin(), rest() /* a talk starts, a talk is over */, spent() /* dollars so far */, close() }
+     // onSaid: what the service reports it really said, where it does
      // onSentence: the sentence pushed first, second, ... ends at this many ms of the utterance's sound
      // utterance() -> { push(text, { feel }), finish(), cancel() }   sentences pushed in order share one prosody context
 
 // lib/minds.mjs
 createMind({ model, effort, thinking, promptFile, cwd, onExit })
-  -> { ready /* promise */, ask(text, { onSentence(sentence, { first }), onTag(name, value), timeoutMs }) -> { done /* promise of full text */, cancel() }, close() }
-     // control tags look like [[name: value]]; they are never spoken and never passed to onSentence
+  -> { ready /* promise */, ask(text, { onSentence(sentence, { first, feel }), onTag(name, value), timeoutMs }) -> { done /* promise of full text */, cancel() }, close() }
+     // control tags look like [[name: value]]; they are never spoken and never passed to onSentence. [[feel: ...]] holds for the
+     // sentences after it, until the next one, and comes along as `feel`
 ```
 
 `lib/brain.mjs`, `lib/being.mjs`, `lib/conversation.mjs` and `server.mjs` are the lead's.
@@ -135,7 +138,7 @@ await createPlayer({ onProgress({ utt, playedMs, done }) })
 createLipsync() -> { push(utt, int16Array /* 24 kHz */), words(utt, [{ w, s, e }]), at(utt, ms) /* { open, wide, press, glow } */, drop(utt) }
 
 // web/performer.js        turns events and sound into a FaceState
-createPerformer({ seed }) -> { event(message), update(t, dt, { mouth, userLevel, speaking }) /* FaceState */ }
+createPerformer({ seed }) -> { event(message), update(t, dt, { mouth, userLevel, speaking, at /* { utt, ms } leaving the speaker, or null */ }) /* FaceState */, sound(utt, int16Array) }
   // event() takes the server's JSON messages exactly as they arrive (state, hearing, user, say, words, stop, deep, saved ...)
 ```
 

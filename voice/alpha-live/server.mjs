@@ -71,8 +71,11 @@ async function openMouth() {
   refused.clear(); // none of them answers: that is the line, not the services, so the next reply tries again
   return { engine: "none", voice: "none", voices: () => [], setVoice: async () => { throw new Error("no voice service answers"); }, utterance: ({ onError }) => { setImmediate(() => onError(new Error("no voice service answers"))); return { push() {}, finish() {}, cancel() {} }; }, close() {} };
 }
-let mouth = await openMouth(), changing = null;
+let mouth = await openMouth(), changing = null, failedAt = 0;
 const voiceFailed = () => (changing ??= (async () => {
+  // a line that dropped for a moment is no reason to change someone's voice: only a second failure soon after is
+  const twice = Date.now() - failedAt < 45000; failedAt = Date.now();
+  if (!twice && mouth.engine !== "none") try { await mouth.setVoice(mouth.voice); return say(`the voice ${mouth.voice} is back`); } catch { /* it is not */ }
   if (mouth.engine !== "none") refused.add(mouth.engine);
   const old = mouth; mouth = await openMouth(); setTimeout(() => old.close(), 60000).unref(); // a reply may still be speaking through it
   if (conv) conv.mouth = mouth;

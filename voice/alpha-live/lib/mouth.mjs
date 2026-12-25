@@ -312,7 +312,7 @@ function speak({ take, engine, gain, pace }, on, onOver) {
 
   const send = (sentences) => {
     if (!line) { line = take(); line.to = to; base = now(); }
-    open.push(...sentences); line.say(sentences); if (finished) line.finish?.();
+    open.push(...sentences); line.say(sentences);
     if (!timer) watch();                               // sound restarts it, new sentences must not: a dead line would go unnoticed
   };
   // When a sentence goes out. A voice that can take several together gets the first at once, and what is written while
@@ -374,7 +374,7 @@ function speak({ take, engine, gain, pace }, on, onOver) {
     },
     finish() {
       if (finished || over) return;
-      finished = true; line?.finish?.();
+      finished = true;
       if (waiting.length) pump();
       else if (!open.length) setImmediate(() => end("onDone")); // never before finish() itself has returned
     },
