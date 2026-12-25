@@ -311,7 +311,7 @@ function speak({ take, engine, gain, pace }, on, onOver) {
   const allOut = () => voice && still >= Math.max(/[,;:…]|\.\.\./.test(open[0].text.slice(0, -1)) ? 600 : 300, open[0].pause) && voice.to - voice.from - LEAD > 0.6 * pace.now * long(open[0].text);
 
   const send = (sentences) => {
-    if (!line) { line = take(); line.to = to; base = now(); line.after?.(on.after); }
+    if (!line) { line = take(); line.to = to; base = now(); }
     open.push(...sentences); line.say(sentences); if (finished) line.finish?.();
     if (!timer) watch();                               // sound restarts it, new sentences must not: a dead line would go unnoticed
   };

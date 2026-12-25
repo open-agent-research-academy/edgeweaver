@@ -2,6 +2,7 @@
 //
 //   node server.mjs                      crew check: real identity and recall, nothing is ever written
 //   node server.mjs --remember           for Alan: the being writes its own episode when a talk ends
+//   ... --asleep                         wake nobody before a page is opened (for a server started ahead of time)
 //   node server.mjs --being testweaver   throwaway persona, no identity, no memory (building and demos)
 //   ... --being testweaver --live        the same persona, but OpenAI's full-duplex model does the talking, as with the switch in its settings
 //
@@ -100,8 +101,8 @@ async function warmUp() {
   minds = next; old?.talker.close(); old?.thinker.close();
   return next;
 }
-let warming = warmUp();
-const freshMinds = () => { if (minds && !conv && Date.now() - minds.at > STALE_MS) { minds.at = Date.now(); warming = warmUp(); } return warming; };
+let warming = flag("asleep") ? null : warmUp(); // --asleep: nobody is woken before a page is opened
+const freshMinds = () => { if (!conv && (minds ? Date.now() - minds.at > STALE_MS : !warming)) { if (minds) minds.at = Date.now(); warming = warmUp(); } return warming; };
 
 // ---- one page, one conversation ----
 let page = null, conv = null, ears = null, grace = null, starting = false;
@@ -196,7 +197,7 @@ const ours = (req) => {
 const server = createServer((req, res) => {
   if (!ours(req)) { res.writeHead(403); return res.end(); }
   const { pathname } = new URL(req.url, "http://x");
-  if (pathname === "/health") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ ok: true, version: VERSION, being: WHO, memory: brain.mode, minds: models, warm: Boolean(minds?.warm), voice: `${mouth.engine}:${mouth.voice}`, face: face(), faces: listFaces(), talking: Boolean(conv), shared: share.host ? `https://${share.host}` : null })); }
+  if (pathname === "/health") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ ok: true, version: VERSION, being: WHO, memory: brain.mode, minds: models, warm: Boolean(minds?.warm), asleep: !warming, voice: `${mouth.engine}:${mouth.voice}`, face: face(), faces: listFaces(), talking: Boolean(conv), shared: share.host ? `https://${share.host}` : null })); }
   // talk.ps1 -Stop. The custom header cannot be sent by another website without our permission, which it never gets
   if (pathname === "/leave" && req.method === "POST" && req.headers["x-alpha-live"] === "leave") { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); return void leave(); }
   if (pathname === "/favicon.ico") { res.writeHead(204); return res.end(); }

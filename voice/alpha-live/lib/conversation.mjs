@@ -359,7 +359,6 @@ export class Conversation {
     if (r.cancelled) return;
     r.askedAt = Date.now(); if (r.behind) r.behind.toldCut = true;
     r.voice = this.mouth.utterance({
-      after: r.userText,
       onAudio: (pcm) => {
         if (r.cancelled || r.trimmed) return;
         const head = Buffer.alloc(5); head[0] = 1; head.writeUInt32LE(r.utt, 1);

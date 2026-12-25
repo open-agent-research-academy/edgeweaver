@@ -70,7 +70,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
 
   // one reply, breath by breath
   function take(v) {
-    const l = get(v), said = [], waiting = []; let after = "", now = null, finished = false, playedFrom = 0, sent = 0, timer = null, gone = false;
+    const l = get(v), said = [], waiting = []; let now = null, finished = false, playedFrom = 0, sent = 0, timer = null, gone = false;
     const line = { voice: v, patience: 9000, to: null };
 
     const next = () => {
@@ -82,7 +82,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     function breathe(group) {
       const text = group.map((x) => `${x.feel ? `[${x.feel}] ` : ""}${x.text}`).join(" "), input = [];
       const say = (t) => ({ type: "message", role: "user", content: [{ type: "input_text", text: t }] });
-      if (after || said.length) input.push(say(`For the feeling only, not to be said or answered.${after ? ` The other person just said: "${after}"` : ""}${said.length ? ` You have just said: "${said.slice(-3).join(" ")}" and go on in the same breath.` : ""}`));
+      if (said.length) input.push(say(`For the feeling only, not to be said: you have just said "${said.slice(-3).join(" ")}" and go on in the same breath.`)); // what the person said stays here; the voice does not need it
       input.push(say(`Say exactly: ${text}`));
       // where the sentences of this breath end: the pause in the sound that is nearest to where the letters put it
       const weight = group.map((x) => letters(x.text)), total = weight.reduce((a, b) => a + b, 0); let at = 0, at0 = 0, i = 0, run = 0, heard = "", lead = true, between = false, buffer = Buffer.alloc(0);
@@ -123,7 +123,6 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     function times(text) { let t = 40; return text.split(/\s+/).map((w) => { const s = t, e = s + rate * Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, "").length); t = e + (/[.!?…]$/.test(w) ? 6 * rate : /[,;:]$/.test(w) ? 3 * rate : 8); return { w, s, e }; }); }
 
     line.say = (sentences) => { waiting.push(...sentences); l.opened.then(next, (e) => line.to?.lost(e.message)); };
-    line.after = (text) => { after = String(text || "").replace(/\s+/g, " ").trim().slice(-300); };
     line.finish = () => { finished = true; next(); };
     line.hangUp = () => { gone = true; line.to = null; clearTimeout(timer); now?.cancel(); now = null; };
     return line;
