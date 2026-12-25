@@ -93,8 +93,13 @@ running app under `/dev/`, shows one moving; the arrow keys change the pose.
 
 - One conversation at a time. The server listens on 127.0.0.1 and refuses every page but its own;
   `-Share` lets in one Tailscale login, never the public internet.
-- Over Remote Desktop the sound, the microphone and the fine detail all suffer. Use `-Share` and open
-  the page on the device in front of you instead.
+- Over Remote Desktop the sound, the microphone and the fine detail all suffer, and the lips cannot be
+  judged. Open the page on the computer in front of you instead. `-Share` needs the tailnet's access rules
+  to allow the port (8793); on 24 December 2026 they did not, for Desktop01. What worked there is SSH, run
+  on the laptop: `ssh -N -R 127.0.0.1:8793:127.0.0.1:8793 desktop01-ts`, then http://127.0.0.1:8793 in
+  Desktop01's own Chrome.
+- To judge sound and lips without waking Alpha, the test persona can wear a draft face:
+  `EW_LIVE_FACE=loom node server.mjs --being testweaver --port 8792`.
 - Speech recognition and the voice are cloud services billed by the minute; the minds use the Claude plan.
 - Alpha has no tools here. What needs checking or sending goes to text.
 - One word spoken over Alpha that repeats a word Alpha has just said is taken for an echo and does not

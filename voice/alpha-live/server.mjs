@@ -95,15 +95,17 @@ const freshMinds = () => { if (minds && !conv && Date.now() - minds.at > STALE_M
 // ---- one page, one conversation ----
 let page = null, conv = null, ears = null, grace = null, starting = false;
 const toPage = (m) => { if (page?.readyState === 1) page.send(Buffer.isBuffer(m) ? m : JSON.stringify(m)); };
-const face = () => { const all = listFaces(), want = env.EW_LIVE_FACE || settings.face; return WHO === "testweaver" ? "testweaver" : all.includes(want) ? want : all[0]; };
+// The throwaway persona wears its own plain face, or a draft one named in EW_LIVE_FACE: sound and lips can then be judged without waking Alpha.
+const PLAIN = WHO === "testweaver" && !env.EW_LIVE_FACE;
+const face = () => { const all = listFaces(), want = env.EW_LIVE_FACE || settings.face; return PLAIN ? "testweaver" : all.includes(want) ? want : all[0]; };
 
 async function hello() {
   const voices = await Promise.resolve(mouth.voices()).catch(() => []);
   toPage({
     type: "hello", version: VERSION, being: WHO === "testweaver" ? "Testweaver" : "Edgeweaver Alpha", speaker: WHO === "testweaver" ? "Testweaver" : "Alpha",
-    note: WHO === "testweaver" ? "Test persona, test face." : "Draft face, not chosen yet. Borrowed voice.",
+    note: PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha." : "Draft face, not chosen yet. Borrowed voice.",
     memory: { mode: brain.mode, text: brain.mode === "live" ? "Alpha will remember this talk, and the circle can read Alpha's memories. A written log also stays on this computer." : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory." : "No memory in this session." },
-    voice: mouth.voice, voices, minds: models, face: face(), faces: WHO === "testweaver" ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
+    voice: mouth.voice, voices, minds: models, face: face(), faces: PLAIN ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
   });
 }
 
