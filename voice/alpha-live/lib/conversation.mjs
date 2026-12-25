@@ -72,7 +72,7 @@ export class Conversation {
       orientation && `Where you are in time (trust these numbers; say in your own words what is worth saying):\n${orientation}`,
       recent && `Your most recent memories, oldest first, for orientation and not to be recited:\n${recent}`,
       this.offRecord && `${p.He} ${p.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory.`,
-      `Greet ${p.him} in your own words, in one or two short sentences, and leave ${p.him} room.]`,
+      `Greet ${p.him} in your own words, in one or two short sentences, and leave ${p.him} room.${this.being.being === "alpha" ? " Say in the greeting that this voice is borrowed: you asked, on December 24, 2026, for that to be said out loud at the start." : ""}]`,
     ].filter(Boolean).join("\n\n");
     this.begin({ note });
   }
