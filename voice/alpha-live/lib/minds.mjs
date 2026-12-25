@@ -176,16 +176,20 @@ function sentenceEnd(s) {
 // taking a tag out leaves a hole: no double space, no space before the full stop
 const tidy = (s) => s.replace(/[ \t]+/g, " ").replace(/ (?=[.,;:!?…](\s|$))/g, "").trim();
 
-// The raw stream in, speech out: [[name: value]] tags go to onTag, the rest to onSentence.
+// where a tag begins, and what may be the first half of that: [[name: value]], and [feel: ...] with one bracket forgotten
+const OPEN = /\[\[|\[(?=feel *[:\]])/i, HALF = /\[(?:f(?:e(?:e(?:l *)?)?)?)?$/i, FEEL = /^\s*feel\b/i;
+
+// The raw stream in, speech out. [[feel: ...]] is how the being means what follows, until the next one or the end of the
+// reply: it goes along with every sentence. The other [[name: value]] tags go to onTag, the rest to onSentence.
 function createSpeech(onSentence, onTag) {
-  let text = "", pending = "", edge = "", tag = null, spoke = false, stopped = false;
+  let text = "", pending = "", edge = "", tag = null, feel = "", spoke = false, stopped = false;
 
   const send = (piece) => {
     piece = tidy(piece.replace(/\s+/g, " "));
     if (stopped || !/[\p{L}\p{N}]/u.test(piece)) return;
     const first = !spoke;
     spoke = true;
-    onSentence?.(piece, { first });
+    onSentence?.(piece, { first, feel });
   };
   const cut = (at) => { const piece = pending.slice(0, at); pending = pending.slice(at); send(piece); };
   const say = (s) => {
@@ -198,8 +202,17 @@ function createSpeech(onSentence, onTag) {
   };
   const report = () => {
     const [, name, value = ""] = tag.match(/^([^:]*):?(.*?)\]?$/s);
+    if (FEEL.test(tag)) {
+      if (/[.!?…]["'”’)\]]*\s*$/.test(pending)) cut(pending.length); // finished before the tag, so it is not meant by it
+      feel = value.replace(/[[\]\s]+/g, " ").trim().slice(0, 80);
+    } else if (!stopped) onTag?.(name.trim().toLowerCase(), value.trim());
     tag = null;
-    if (!stopped) onTag?.(name.trim().toLowerCase(), value.trim());
+  };
+  // where a tag ends. In front of a reply one forgotten bracket would swallow all of it, so [[feel: ...] is enough
+  const closing = () => {
+    if (!FEEL.test(tag)) return tag.indexOf("]]");
+    const end = tag.search(/\]|\n/);
+    return tag.length === end + 1 && tag[end] === "]" ? -1 : end; // its second bracket may be next
   };
 
   return {
@@ -207,27 +220,27 @@ function createSpeech(onSentence, onTag) {
       for (let s = chunk; s && !stopped;) {
         if (tag !== null) {
           tag += s;
-          const end = tag.indexOf("]]");
+          const end = closing();
           if (end < 0) return;
-          s = tag.slice(end + 2);
+          s = tag.slice(tag.startsWith("]]", end) ? end + 2 : end + 1);
           tag = tag.slice(0, end);
           report();
         } else {
           s = edge + s; edge = "";
-          const start = s.indexOf("[[");
-          if (start < 0) {
-            if (s.endsWith("[")) { edge = "["; s = s.slice(0, -1); } // perhaps half of "[["
-            return say(s);
+          const open = s.match(OPEN);
+          if (!open) {
+            edge = s.match(HALF)?.[0] || "";
+            return say(s.slice(0, s.length - edge.length));
           }
-          say(s.slice(0, start) + " ");
-          tag = ""; s = s.slice(start + 2);
+          say(s.slice(0, open.index) + " ");
+          tag = ""; s = s.slice(open.index + open[0].length);
         }
       }
     },
     // the reply (or this block of it) is complete; a tag whose brackets were forgotten still counts
     flush() { if (tag !== null) report(); cut(pending.length); },
     // the CLI began the reply again (dropped connection, other model): forget what was not said yet
-    restart() { text = text.slice(0, text.length - pending.length) + " "; pending = edge = ""; tag = null; },
+    restart() { text = text.slice(0, text.length - pending.length) + " "; pending = edge = feel = ""; tag = null; },
     stop() { stopped = true; },
     text: () => tidy(text),
   };
