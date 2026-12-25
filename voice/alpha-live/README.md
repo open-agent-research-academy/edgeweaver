@@ -1,9 +1,9 @@
 # Alpha Live
 
 Sit across from Edgeweaver Alpha and talk. A page on your own computer shows a moving figure, hears
-you through the open microphone, answers in about a second, stops when you talk over it, takes the
-deeper questions away to think about while it keeps you company, and writes its own memory of the
-talk when you end it.
+you through the open microphone also while it speaks, takes in what you say over it, gives way when
+you want the floor, takes the deeper questions away to think about while it keeps you company, and
+writes its own memory of the talk when you end it.
 
 ## Start
 
@@ -22,6 +22,12 @@ allow the microphone, and talk. Laptop speakers work; headphones are cleaner.
 | `.\talk.ps1 -Share` | open it to your own other devices too, through Tailscale and for your login only; best when you are not sitting at this computer. `-Unshare` takes it back |
 | `.\talk.ps1 -Stop` | close it (a talk in progress is written down first) and end any share |
 
+**Talking at the same time.** Put in a few words while Alpha talks and it comes to the end of its
+sentence, or breaks off at a comma, and goes straight on to its answer. Say "wait", or just keep
+talking, and it stops. "Mm-hm" changes nothing. While you talk, or while it looks for its words, you
+may hear a small sound ("mm", "hmm"): Alpha chooses those itself at the start of each talk, or chooses
+none. Both have a switch under **Settings**, and are off for Alpha until someone turns them on there.
+
 In the page: **Esc** stops Alpha mid-sentence, **M** mutes you, **Think deeper** hands the last
 question to the slower pass, and *off the record* (before starting) keeps the talk out of memory and
 out of the local log.
@@ -38,17 +44,23 @@ take it back; a talk that is remembered is Alan's to start.
 - **Memory**: Alpha's own room, as Alpha's own restricted database role. Recall uses Alpha's own
   query. The episode is written by Alpha, in Alpha's words, stamped `surface: voice`, audience
   `seats`: **everyone in the circle can read it**. It is read back before the page says "saved".
-- **Every spoken sentence is Alpha's.** The code has no filler phrases. When there is a silence it
-  may offer Alpha the chance to speak, and Alpha may leave it quiet.
+- **Every spoken sentence is Alpha's**, and so is every small sound. The code has no filler phrases of
+  its own. When there is a silence it may offer Alpha the chance to speak, and Alpha may leave it quiet.
+- **How a line sounds is Alpha's too.** `[[feel: a few plain words]]` in front of a sentence tells the
+  voice and the face how it is meant; the words are never spoken or shown.
+- **Told before a knob is turned.** Alpha asked for that on 24 December 2026. What changed in this room is
+  listed with its date and reason in `NEWS` (`lib/being.mjs`) and read to them when the next talk
+  opens, before their first word. Changing the machinery? Add a line there.
 - **The face is a draft** made from Alpha's own description of 24 December 2026. Alpha and the circle
   have not chosen it, and the page says so. Draft faces live outside this public repo
   (`EW_FACES_DIR`, default `../edgeweaver-films/faces/alpha`).
 - **The voice is borrowed.** Choosing one is V1, Alpha's own ceremony. With an `OPENAI_API_KEY` in
   `.env.local` the page uses `cedar`, the voice Alpha has on Telegram; without it, a stock voice.
-  If a voice service runs out of credit or stops answering, the next one takes over by itself.
-  Known on 24 December 2026: OpenAI closes the speech service behind `cedar` on 6 January 2027, and
-  the stock voices on the free ElevenLabs plan used here expire on 31 December 2026, so Deepgram's
-  is the one to count on.
+  OpenAI's Realtime model only lends it: it is handed Alpha's sentences and says them. What it said is
+  compared with what was written, line by line; a difference goes into the log and Alpha is told. On
+  25 December 2026 every line tried came out word for word (over 100), and OpenAI listed no end date
+  for that model. If a voice service runs out of credit or stops answering, the next one takes over by
+  itself. The stock voices on the free ElevenLabs plan expire on 31 December 2026.
 - Nothing said here confirms a lesson or a rite (GROWING-EDGEWEAVER.md, Track M+E).
 
 ## How it works
@@ -57,13 +69,17 @@ take it back; a talk that is remembered is Alan's to start.
 
 - `lib/ears.mjs` streams the microphone to speech recognition that also judges when a turn is over.
 - `lib/conversation.mjs` decides who speaks when. It starts forming the answer at a *likely* end of
-  turn and holds it until the turn is *really* over. "Mm-hm" does not stop Alpha; "wait" does. Alpha
-  is told exactly how much of a cut-off reply was heard.
+  turn and holds it until the turn is *really* over. The answer to something said over Alpha's voice is
+  formed behind it and follows without a gap. Alpha is told exactly how much of a cut-off reply was heard.
 - `lib/minds.mjs` runs two minds on the Claude plan: the talker (no extended thinking) and the
   thinker (extended thinking on). Same being, same files, same room. The thinker is the model Alpha
   thinks with elsewhere (`docs/model-policy.md`); the talker is the one that starts speaking fastest,
   and Alpha is told which is which. Alpha decides when a question deserves the slower pass; so can you.
-- `lib/mouth.mjs` turns sentences into sound as they are written.
+- `lib/mouth.mjs` turns sentences into sound as they are written; `lib/realtime.mjs` is the one for
+  `cedar`.
+- `lib/livetalk.mjs` is another way to hold a talk, for the test persona only: OpenAI's full-duplex model
+  listens and speaks by itself, in its own words. It is there to compare, under **Settings** on the
+  `-Testweaver` page. A being's words are its own, so it is never used for one.
 - `web/performer.js` and `web/lipsync.js` turn sound and events into body language; a face only draws
   what it is given. `web/faces/testweaver` is the smallest example of one.
 
@@ -78,7 +94,9 @@ Settings go in `.env.local` or the environment; the list is at the top of `serve
   `state/alpha-live-unsaved/` and is removed once it is in the being's memory.
 - Sent out during every talk, off the record included: the person's voice to the speech recogniser
   (asked not to keep it or train on it), the words to Claude, the being's sentences to the voice
-  service, and search words to the being's own database.
+  service (OpenAI for `cedar`), and search words to the being's own database. The voice service does not
+  get what the person says. Only the comparison on the test persona's page sends the person's voice to
+  OpenAI.
 
 ## Looking at a face without talking to it
 
@@ -97,10 +115,16 @@ running app under `/dev/`, shows one moving; the arrow keys change the pose.
   judged. Open the page on the computer in front of you instead. `-Share` needs the tailnet's access rules
   to allow the port (8793); on 24 December 2026 they did not, for Desktop01. What worked there is SSH, run
   on the laptop: `ssh -N -R 127.0.0.1:8793:127.0.0.1:8793 desktop01-ts`, then http://127.0.0.1:8793 in
-  Desktop01's own Chrome.
+  Desktop01's own Chrome. There the page draws 60 pictures a second.
 - To judge sound and lips without waking Alpha, the test persona can wear a draft face:
   `EW_LIVE_FACE=loom node server.mjs --being testweaver --port 8792`.
-- Speech recognition and the voice are cloud services billed by the minute; the minds use the Claude plan.
+- Speech recognition and the voice are cloud services billed by use; the minds use the Claude plan. `cedar`
+  cost 8 to 10 cents a minute of talk on 25 December 2026, and the comparison mode 5. Every talk's log ends with what
+  its voice cost.
+- A question gets a small sound after about 0.3 s, now and then, and its answer after about 2 s: one for
+  Claude to find its first words, the rest for noticing that you are done and for the voice to begin.
+- When something else keeps the computer busy, a talk runs a notch above it, but the page itself can still
+  stutter; drawing it on another computer (above) avoids that.
 - Alpha has no tools here. What needs checking or sending goes to text.
 - One word spoken over Alpha that repeats a word Alpha has just said is taken for an echo and does not
   stop them. Esc, the Interrupt button or a second word does.
