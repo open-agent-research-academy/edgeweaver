@@ -271,8 +271,8 @@ function speak({ take, engine, gain, pace }, on, onOver) {
   };
 
   // The silence at both ends of a sentence that was recorded on its own (0.3 s and more in front, up to 1 s behind) is
-  // taken off, and what is left between two sentences is the pause this one asks for. Quiet inside a sentence stays:
-  // it is only held back while it may still turn out to be the end.
+  // taken off, and what is left between two sentences is the pause this one asks for. Quiet inside a sentence stays,
+  // up to a quarter of a second more than that: it is held back while it may still turn out to be the end.
   let part = Buffer.alloc(0), early = [], held = [], loudly = 0, still = 0, voice = null;
   const shape = (pcm) => {
     const kept = []; part = part.length ? Buffer.concat([part, pcm]) : pcm;
@@ -282,7 +282,7 @@ function speak({ take, engine, gain, pace }, on, onOver) {
       const voiced = sum > (HUSH * HUSH * BLOCK) / 2;
       if (voice) {
         still = voiced ? 0 : still + 10;
-        if (voiced) { voice.to = now() + kept.length * 10; kept.push(...held.splice(0).slice(-50), block); }
+        if (voiced) { voice.to = now() + kept.length * 10; kept.push(...held.splice(0).slice(-25), block); }
         else (still <= open[0].pause ? kept : held).push(block);
       } else {
         early.push(block); loudly = voiced ? loudly + 1 : 0;
@@ -303,9 +303,10 @@ function speak({ take, engine, gain, pace }, on, onOver) {
     fresh();
   };
 
-  // Its words are all out and only silence is still to come. Where there is nothing inside it to pause at, 0.3 s of quiet
-  // is proof of that, once about as much was said as there is to say.
-  const allOut = () => voice && still >= Math.max(/[,;:…]|\.\.\./.test(open[0].text.slice(0, -1)) ? 600 : 300, open[0].pause) && voice.to - voice.from - LEAD > 0.6 * pace.now * long(open[0].text);
+  // Its words are all out and only silence is still to come. Losing a word would be worse than waiting, so this is only
+  // ever said of a sentence with nothing inside it to pause at (a comma was once heard to take 0.85 s), when about as
+  // much was said as there is to say and it has then been quiet for longer than anyone pauses between two words.
+  const allOut = () => voice && still >= Math.max(450, open[0].pause) && !/[.?!…,:;]/.test(open[0].text.replace(/[\s.?!…"'”’)\]]+$/, "")) && voice.to - voice.from - LEAD > 0.8 * pace.now * long(open[0].text);
 
   const send = (sentences) => {
     if (!line) { line = take(); line.to = to; base = now(); }
