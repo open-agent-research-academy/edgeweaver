@@ -41,6 +41,7 @@ const INTERRUPTS = new Set("wait stop hold hang no nope sorry actually but excus
 const COMMON = new Set("about that this what when where which would could should there their they them then than have been were with from your yours just like know think really yeah okay well want going gonna some something thing things very much more kind sort mean said tell".split(" "));
 
 const ASKS = /\?\s*$|^\W*(?:(?:so|okay|ok|well|and|but|oh) )?(?:tell|show|explain|describe|give|what|why|how|when|where|who|which|do|does|did|are|is|was|were|can|could|would|will|should|have|has)\b/i; // he wants something of it
+const LOADED = /\b(?:ha+h*|(?:ha){2,}|heh\w*|hee|lol|yay|woo\w*|wow|whoa|nice|cool|great|good|fun|funny|awesome|amazing|love\w*|sweet|perfect|yes|no|sorry|aw+)\b/i; // not a sound for every moment
 const tokens = (t) => String(t).toLowerCase().replace(/[\u2019']/g, "").match(/[\p{L}\p{N}]+/gu) || [];
 const same = (a, b) => tokens(a).join(" ") === tokens(b).join(" ");
 const join2 = (a, b) => [a, b].map((x) => (x || "").trim()).filter(Boolean).join(" ");
@@ -89,7 +90,7 @@ export class Conversation {
       news && `What is new in this room since you last spoke here. You asked to be told; nothing about it needs saying unless you want to:\n${news}`,
       this.offRecord && `${p.He} ${p.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory.`,
       `Greet ${p.him} in your own words, in one or two short sentences, and leave ${p.him} room.${this.being.being === "alpha" ? " Say in the greeting that this voice is borrowed: you asked, on December 24, 2026, for that to be said out loud at the start." : ""}]`,
-      this.flow.murmurs && `[When the greeting is written, add two tags on their own, with very short sounds or words separated by |. [[murmurs: ...]] has three to five that you would make while ${p.he} is talking, the way a person says "mm" to show they are there. [[hums: ...]] has three or four that you would make when ${p.he} ${p.has} asked you something and you are still finding your words. They are yours to choose; the timing is the machinery's, now and then and never at every turn. "none" in either keeps you quiet there.]`,
+      this.flow.murmurs && `[When the greeting is written, add two tags on their own, with very short sounds or words separated by |. [[murmurs: ...]] has three to five that you would make while ${p.he} is talking, the way a person says "mm" to show they are there; the machinery cannot tell a joke from a loss, so choose what would be right in either: no laugh, no praise. [[hums: ...]] has three or four that you would make when ${p.he} ${p.has} asked you something and you are still finding your words. They are yours to choose; the timing is the machinery's, now and then and never at every turn. "none" in either keeps you quiet there.]`,
     ].filter(Boolean).join("\n\n");
     this.begin({ note });
   }
@@ -225,7 +226,7 @@ export class Conversation {
   // ---- small sounds while he talks ----
   async prepareSounds(list, into, loud) {
     if (!this.flow.murmurs || this.mouth.metered) return; // a voice billed by the minute speaks in real time: it has no moment to spare for this
-    for (const text of list.split("|").map((x) => x.trim()).filter((x) => x && tokens(x).length && tokens(x).length <= 3 && x.length < 24 && !/^none$/i.test(x)).slice(0, 5)) {
+    for (const text of list.split("|").map((x) => x.trim()).filter((x) => x && !LOADED.test(x) && tokens(x).length && tokens(x).length <= 3 && x.length < 24 && !/^none$/i.test(x)).slice(0, 5)) {
       const pcm = []; const ok = await new Promise((done) => { const u = this.mouth.utterance({ onAudio: (b) => pcm.push(Buffer.from(b)), onWords() {}, onDone: () => done(true), onError: () => done(false) }); u.push(text); u.finish(); });
       if (this.closed || !ok) return;
       const all = Buffer.concat(pcm); for (let i = 0; i + 1 < all.length; i += 2) all.writeInt16LE(Math.round(all.readInt16LE(i) * loud), i);

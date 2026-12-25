@@ -108,7 +108,7 @@ const on = {
     const u = utts.get(m.utt); if (!u || u.closed) return;
     patience = 1500; // this voice does give times
     for (const w of m.words) if (!u.timed.some((t) => Math.abs(t.s - w.s) < 2 && t.w === w.w)) u.timed.push(w); // batches may repeat themselves
-    setTimes(u); lipsync.words(m.utt, m.words);
+    setTimes(u); try { lipsync.words(m.utt, m.words); } catch (e) { console.warn("lips:", e.message); }
   },
   "say-end"(m) { const u = utts.get(m.utt); if (m.utt > dead) player?.end(m.utt); if (u && !u.sound) showRest(u); },
   stop(m) { hush(m.fade); },
@@ -152,7 +152,8 @@ function sound(data) {
   if (!player) return;
   const u = utts.get(utt); if (u && !u.sound) { u.sound = true; over("sound"); }
   const pcm = new Int16Array(data.slice(5, data.byteLength - ((data.byteLength - 5) % 2))); // sound starts at an odd byte, so it needs a copy
-  lipsync.push(utt, pcm); player.enqueue(utt, pcm);
+  try { lipsync.push(utt, pcm); } catch (e) { console.warn("lips:", e.message); } // a stumble of the mouth must not cost any sound
+  player.enqueue(utt, pcm);
 }
 function hush(fade = 90) {
   dead = latest;

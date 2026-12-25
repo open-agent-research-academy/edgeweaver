@@ -158,7 +158,7 @@ export function createLipsync() {
   // rebuild the track from step `from` on, never touching what has already been shown
   function shape(u, from) {
     const { f, out } = u, n = f.length; if (!n) return;
-    const a = Math.max(0, Math.floor(from) - SETTLE);
+    const a = clamp(Math.floor(from) - SETTLE, 0, n); // a word may be announced before its sound is here
     pulses(u, a, n, closures(u, a, n));
     const lo = Math.max(0, a - 8), shown = Math.ceil(u.asked), was = [];
     for (let k = lo; k <= shown + BLEND; k++) was[k] = read(u, k);
