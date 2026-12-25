@@ -28,7 +28,7 @@ makes it full duplex). JSON messages:
 | `playback` | `utt`, `playedMs`, `done` | what has actually left the speaker; sent every 250 ms while playing and once with `done: true` |
 | `voice` | `id` | speak with another voice from the next reply on |
 | `face` | `id` | remember this face for next time |
-| `flow` | `together`, `murmurs` bools | both may talk at once; small listening sounds from the next talk on |
+| `flow` | `together`, `murmurs`, `live` bools | both may talk at once; small sounds from the next talk on; for the throwaway persona only, OpenAI's full-duplex model holds the next talk |
 | `end` | | end the conversation (the being then writes its own memory of it) |
 
 Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utterance number

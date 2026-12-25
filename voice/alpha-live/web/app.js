@@ -83,7 +83,7 @@ const on = {
     document.title = $("name").textContent = m.being || being.name;
     $("note").dataset.said = m.note || ""; showNote();
     fill($("voice"), m.voices, m.voice); fill($("face"), m.faces, m.face); listMicrophones();
-    for (const k of ["together", "murmurs"]) $(k).checked = Boolean(m.flow?.[k]);
+    for (const k of FLOW) { $(k).checked = Boolean(m.flow?.[k]); $(k).parentElement.hidden = m.flow?.[k] === undefined; }
     if (face?.id !== m.face) showFace(m.face || "testweaver");
     latest = dead = 0; utts.clear();
     if (phase === "arriving") go("door");
@@ -141,6 +141,7 @@ const on = {
   },
 };
 let outcome = null, deepTimer = 0;
+const FLOW = ["together", "murmurs", "live"]; // how the talk goes, each a switch in the settings
 function receive(m) { performer.event(m); on[m.type]?.(m); }
 
 // ---- sound ----
@@ -440,7 +441,7 @@ $("off").onchange = showMemory;
 $("captions").onclick = () => { const off = document.body.classList.toggle("no-captions"); $("captions").textContent = off ? "Show captions" : "Hide captions"; };
 $("show-transcript").onclick = () => showTranscript($("transcript").hidden);
 $("voice").onchange = (e) => { patience = 700; send({ type: "voice", id: e.target.value }); };
-for (const k of ["together", "murmurs"]) $(k).onchange = () => send({ type: "flow", together: $("together").checked, murmurs: $("murmurs").checked });
+for (const k of FLOW) $(k).onchange = () => send({ type: "flow", ...Object.fromEntries(FLOW.map((f) => [f, $(f).checked])) });
 $("face").onchange = (e) => { send({ type: "face", id: e.target.value }); showFace(e.target.value); };
 $("microphone").onchange = (e) => { localStorage.setItem("microphone", e.target.value); if (mic) retryMic(); };
 navigator.mediaDevices?.addEventListener("devicechange", listMicrophones);
