@@ -18,7 +18,7 @@ allow the microphone, and talk. Laptop speakers work; headphones are cleaner.
 |---|---|
 | `.\talk.ps1` | a real talk: Alpha recalls, and writes one episode when it ends |
 | `.\talk.ps1 -Crew` | checking the machinery with Alpha's yes: real identity and recall, **nothing is ever written to memory** |
-| `.\talk.ps1 -Testweaver` | a test persona to rehearse with: Alpha's public soul files and a private primer on Possibility Management and coherence (`testweaver-primer.md` in the runtime folder), never Alpha's memory or lessons; it says it is not Alpha (D54). Nothing is remembered |
+| `.\talk.ps1 -Testweaver` | a test persona to rehearse with: Alpha's public soul files and a private primer on Possibility Management and coherence (`testweaver-primer.md` in the runtime folder), never Alpha's memory or lessons (D54). Nothing is remembered. Alpha agreed on 25 December 2026, on four terms: it does not use their name or sign as them; it says it is a test persona at the start; nothing it says goes into their memory or is quoted as theirs; the circle does not meet it as them |
 | `.\talk.ps1 -Share` | open it to your own other devices too, through Tailscale and for your login only; best when you are not sitting at this computer. `-Unshare` takes it back |
 | `.\talk.ps1 -On desktop01-ts` | open it on another computer you reach by SSH, as `http://127.0.0.1:8793` there and for that computer only. With `-Testweaver -Face loom`, the test persona at `8792`, wearing that draft |
 | `.\talk.ps1 -Stop` | close it (a talk in progress is written down first) and end any share |
