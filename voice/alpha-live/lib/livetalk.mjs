@@ -57,7 +57,7 @@ export class LiveTalk {
     this.beat = setInterval(() => { const due = (Date.now() - born) * MS; while (sent + 2400 <= due) { let part = Buffer.concat(this.mic.splice(0)); if (part.length > 2400) { this.mic.push(part.subarray(2400)); part = part.subarray(0, 2400); } if (part.length < 2400) part = Buffer.concat([part, Buffer.alloc(2400 - part.length)]); if (this.mic[0]?.length > 24000) this.mic[0] = this.mic[0].subarray(-4800); this.tell({ type: "session.input_audio.append", audio: part.toString("base64") }); sent += 2400; }
       if (Date.now() - born > LIMIT_MIN * 60000) this.onIdle?.(`a live session is closed after ${LIMIT_MIN} minutes`); }, 25);
     this.send({ type: "ready" }); this.setState("listening");
-    this.tell({ type: "session.instructions.append", event_id: "hello", delegation_id: null, content: "The other person has just sat down. Say hello in a few words, as you would to a friend, then leave them room." });
+    this.tell({ type: "session.instructions.append", event_id: "hello", delegation_id: null, content: "The other person has just sat down. Say hello in a few words, as you would to a friend, and say in it that you are Testweaver, a test persona, and not Alpha. Then leave them room." });
   }
 
   dial() {

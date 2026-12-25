@@ -18,12 +18,13 @@ const MIME = {
   ".woff2": "font/woff2", ".wav": "audio/wav", ".ktx2": "image/ktx2", ".hdr": "application/octet-stream", ".wasm": "application/wasm",
 };
 
-// every face that can be shown: private drafts first, then the public test face
-export function listFaces() {
+// every face that can be shown: private drafts first, then the public test face. A folder with a file named `testweaver-only`
+// holds a face no being has agreed to: it is offered to the test persona and to nobody else, whatever the settings say
+export function listFaces(who) {
   const found = [];
   for (const dir of [faces.dir, FACES_PUBLIC]) {
     if (!existsSync(dir)) continue;
-    for (const id of readdirSync(dir)) if (existsSync(join(dir, id, "index.js"))) found.push(id);
+    for (const id of readdirSync(dir)) if (existsSync(join(dir, id, "index.js")) && (who === "testweaver" || !existsSync(join(dir, id, "testweaver-only")))) found.push(id);
   }
   return [...new Set(found)];
 }

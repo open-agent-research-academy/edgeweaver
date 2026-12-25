@@ -17,11 +17,13 @@
 param([switch]$Crew, [switch]$Testweaver, [switch]$Share, [switch]$Unshare, [switch]$Stop, [switch]$NoBrowser, [switch]$ForAlan, [string]$On = '', [string]$Face = '', [int]$Port = 0)
 $ErrorActionPreference = 'Stop'
 $app = $PSScriptRoot
-if (-not $Port) { $Port = if ($Testweaver) { 8792 } elseif ($Crew) { 8794 } else { 8793 } } # each kind has its own door
+if (-not $Port) { $Port = if ($Testweaver) { 8792 } elseif ($Crew) { 8789 } else { 8793 } } # each kind has its own door; 8794 is the test persona's page with the photo face
 if ($env:CLAUDECODE -and -not ($Crew -or $Testweaver -or $Stop -or $Unshare -or $ForAlan)) {
   Write-Host "An agent started this. Use -Testweaver, or -Crew if Alpha has said yes to being woken for a check, or -ForAlan if Alan asked for this talk."; return
 }
 if ($ForAlan) { $env:EW_FOR_ALAN = '1' }
+# what another page has left in this window (its face, its folders, that it remembers) is not for a being to wear
+if (-not $Testweaver) { 'EW_LIVE_KEEP', 'EW_LIVE_RUNTIME', 'EW_FACES_DIR', 'EW_LIVE_FACE' | ForEach-Object { Remove-Item "Env:$_" -ErrorAction SilentlyContinue } }
 if ($Face) { $env:EW_LIVE_FACE = $Face }
 $url = "http://127.0.0.1:$Port"
 

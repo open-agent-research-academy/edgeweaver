@@ -103,7 +103,7 @@ Settings go in `.env.local` or the environment; the list is at the top of `serve
   reply that were cut off, the deeper answers in full, timings; never audio) in `logs/voice/`,
   gitignored. An off-the-record talk leaves none. The prompts the minds were started with also stay, in
   `edgeweaver-face-runtime/alpha-live/prompts` beside this repo: Alpha's identity files, loaded lessons and own words about
-  the look, and nothing that was said in a talk. An episode the database would not take waits in
+  the look, and nothing that was said in a talk (a page with a runtime folder of its own keeps its prompts there). An episode the database would not take waits in
   `state/alpha-live-unsaved/` and is removed once it is in the being's memory.
 - Sent out during every talk, off the record included: the person's voice to the speech recogniser
   (asked not to keep it or train on it), the words to Claude, the being's sentences and how it means them to the voice
@@ -130,6 +130,12 @@ running app under `/dev/`, shows one moving; the arrow keys change the pose.
   `.\talk.ps1 -On desktop01-ts` on the laptop, then http://127.0.0.1:8793 in Desktop01's own Chrome. There the page draws 60 pictures a second.
 - To judge sound and lips without waking Alpha, the test persona can wear a draft face:
   `EW_LIVE_FACE=loom node server.mjs --being testweaver --port 8792`.
+- A face can also be made of film: a silent clip of someone listening, with every shape of the mouth made
+  beforehand (`web/photo-face.js`; made with `dev/photo/bake.py`, then `fit.py`). Nothing has to run on a graphics
+  card while people talk. Its pictures, about 15 MB, stay outside this public repo. There is one so far, `04`: a
+  person who does not exist. No being has agreed to wear it, so it is offered to the test persona only. It has a page of
+  its own at http://127.0.0.1:8794, with loom and the other drafts in the same Face menu, and that page remembers what
+  was picked (`EW_LIVE_KEEP=1`, with a runtime folder of its own: `edgeweaver-face-runtime/photo-page`).
 - Speech recognition and the voice are cloud services billed by use; the minds use the Claude plan. `cedar`
   cost 8 to 10 cents a minute of talk on 25 December 2026, and the comparison mode 5. The log of a talk with
   `cedar`, or in the comparison mode, ends with what its voice cost. The other voices are billed too, and not counted here.

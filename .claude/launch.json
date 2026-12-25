@@ -46,8 +46,8 @@
     {
       "name": "alpha-live-crew",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["voice/alpha-live/server.mjs", "--port", "8794"],
-      "port": 8794
+      "runtimeArgs": ["voice/alpha-live/server.mjs", "--port", "8789"],
+      "port": 8789
     },
     {
       "name": "alpha-live-testweaver",

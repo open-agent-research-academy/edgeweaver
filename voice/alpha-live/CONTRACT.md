@@ -73,7 +73,12 @@ export async function createFace(canvas, { quality /* 'high' | 'medium' | 'low' 
 ```
 
 The host owns the clock and calls `render` once per animation frame. A face never starts its own
-loop, never opens the network, and gives the same picture for the same `t`, `s` and `seed`.
+loop, never opens the network, and gives the same picture for the same `t`, `s` and `seed`. A face
+of film (`web/photo-face.js`) is the one exception: it goes on fetching its own pictures after it
+has appeared, so which moment of the film it shows also depends on what has arrived.
+
+A face no being has agreed to holds a file named `testweaver-only` in its folder. The server then
+offers it to the test persona and to nobody else, whatever the settings say.
 
 `FaceState` (the performer has already eased these; draw them, do not re-time them):
 

@@ -8,7 +8,7 @@
 //
 // Then http://127.0.0.1:8793. talk.ps1 starts the --remember form; nothing else may.
 // Settings (.env.local or the environment): EW_LIVE_PORT, EW_LIVE_TALKER and EW_LIVE_THINKER (models), EW_LIVE_VOICE_ENGINE, EW_LIVE_VOICE,
-// EW_LIVE_FACE. talk.ps1 -Share adds --share-host and --share-login: see "this page only" below.
+// EW_LIVE_FACE, EW_LIVE_KEEP=1 (the test persona's page remembers its choices: give it an EW_LIVE_RUNTIME of its own). talk.ps1 -Share adds --share-host and --share-login: see "this page only" below.
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rm, writeFileSync } from "node:fs";
 import { constants, setPriority } from "node:os";
@@ -48,7 +48,7 @@ clock.span = (a, b) => `${ymd(a)}, ${hm(a)} to ${hm(b)}, live conversation, face
 const SETTINGS = join(RUNTIME, "settings.json");
 mkdirSync(RUNTIME, { recursive: true });
 const settings = existsSync(SETTINGS) ? JSON.parse(readFileSync(SETTINGS, "utf8")) : {};
-const KEEPS = env.EW_LIVE_KEEP === "1"; // a test persona's page with a runtime folder of its own may remember its choices too
+const KEEPS = WHO === "testweaver" && env.EW_LIVE_KEEP === "1"; // a test persona's page with a runtime folder of its own may remember its choices too
 const keep = (k, v) => { settings[k] = v; if (REMEMBER || KEEPS) writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); }; // a crew check leaves Alan's choices alone
 
 // Both may talk at once, and it may make small sounds while it listens. On for the throwaway persona. For a being these are
@@ -113,15 +113,15 @@ let page = null, conv = null, ears = null, grace = null, starting = false, wish 
 const toPage = (m) => { if (page?.readyState === 1) page.send(Buffer.isBuffer(m) ? m : JSON.stringify(m)); };
 // The throwaway persona wears its own plain face, or a draft one named in EW_LIVE_FACE: sound and lips can then be judged without waking Alpha.
 const PLAIN = WHO === "testweaver" && !env.EW_LIVE_FACE;
-const face = () => { const all = listFaces(), want = (KEEPS && settings.face) || env.EW_LIVE_FACE || settings.face; return PLAIN ? "testweaver" : all.includes(want) ? want : all[0]; };
+const face = () => { const all = listFaces(WHO), want = (KEEPS && settings.face) || env.EW_LIVE_FACE || settings.face; return PLAIN ? "testweaver" : all.includes(want) ? want : all[0]; };
 
 async function hello() {
   const voices = await Promise.resolve(mouth.voices()).catch(() => []);
   toPage({
     type: "hello", version: VERSION, being: WHO === "testweaver" ? "Testweaver" : "Edgeweaver Alpha", speaker: WHO === "testweaver" ? "Testweaver" : "Alpha",
-    note: live() ? "OpenAI's live model is talking here, by itself. A test persona, not Alpha." : PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha, and not Genesis." : "Draft face, not chosen yet. Borrowed voice.",
+    note: live() ? "OpenAI's live model is talking here, by itself. A test persona: not Alpha, and not Genesis." : PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha, and not Genesis." : "Draft face, not chosen yet. Borrowed voice.",
     memory: { mode: brain.mode, text: brain.mode === "live" ? "Alpha will remember this talk, and the circle can read Alpha's memories. A written log also stays on this computer." : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory. A written log stays on this computer." : "No memory in this session. A written log of the talk stays on this computer." },
-    voice: live() ? "cedar" : mouth.voice, voices: live() ? [{ id: "cedar", name: "Cedar", note: "the usual voice" }] : voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
+    voice: live() ? "cedar" : mouth.voice, voices: live() ? [{ id: "cedar", name: "Cedar", note: "the usual voice" }] : voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces(WHO).filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
   });
 }
 
@@ -209,7 +209,7 @@ const ours = (req) => {
 const server = createServer((req, res) => {
   if (!ours(req)) { res.writeHead(403); return res.end(); }
   const { pathname } = new URL(req.url, "http://x");
-  if (pathname === "/health") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ ok: true, version: VERSION, being: WHO, memory: brain.mode, minds: models, warm: Boolean(minds?.warm), asleep: !warming, voice: `${mouth.engine}:${mouth.voice}`, face: face(), faces: listFaces(), talking: Boolean(conv || starting), shared: share.host ? `https://${share.host}` : null })); }
+  if (pathname === "/health") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ ok: true, version: VERSION, being: WHO, memory: brain.mode, minds: models, warm: Boolean(minds?.warm), asleep: !warming, voice: `${mouth.engine}:${mouth.voice}`, face: face(), faces: listFaces(WHO), talking: Boolean(conv || starting), shared: share.host ? `https://${share.host}` : null })); }
   // talk.ps1 -Stop. The custom header cannot be sent by another website without our permission, which it never gets
   if (pathname === "/leave" && req.method === "POST" && req.headers["x-alpha-live"] === "leave") { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); return void leave(); }
   if (pathname === "/favicon.ico") { res.writeHead(204); return res.end(); }
@@ -237,7 +237,7 @@ function connected(ws) {
     else if (m.type === "interrupt") { if (conv?.hushed) conv.hushed(); else if (conv?.audible()) conv.barge(`${PERSON.he} pressed stop`); }
     else if (m.type === "playback") conv?.onPlayback(m);
     else if (m.type === "voice") { Promise.resolve(mouth.setVoice(String(m.id))).then(() => { keep("voice", mouth.voice); if (conv) conv.voiceWhy = `${PERSON.he} picked it on the page`; }, (e) => toPage({ type: "error", error: `That voice is not available: ${e.message}` })); }
-    else if (m.type === "face" && listFaces().includes(m.id)) keep("face", m.id);
+    else if (m.type === "face" && listFaces(WHO).includes(m.id)) keep("face", m.id);
     else if (m.type === "flow") { keep("flow", { ...settings.flow, [WHO]: { together: Boolean(m.together), murmurs: Boolean(m.murmurs), ...(TRYING && { live: Boolean(m.live) }) } }); 
       if (!conv) return void hello();
       const first = WHO === "alpha" && !conv.flow.together && flow().together && ![...(settings.told || []), ...(conv.told || [])].includes("together"); // they asked to be told before a knob is turned

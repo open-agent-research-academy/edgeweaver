@@ -2,6 +2,7 @@
 # Runs in the ew-face image (scripts/test-mode/face). The clip is prepared first with run-face.ps1 --prepare.
 #   python bake.py <avatar dir> probe <speech.wav>   what mouths this face makes for a stretch of speech: picks a grid of shapes
 #   python bake.py <avatar dir> bake <out dir>       every shape for every frame of the clip, one sheet a frame, and face.json
+# Then fit.py, on any computer: as the model leaves them, the lips never quite close and are not the film's colour.
 import json, os, sys, wave
 sys.path.insert(0, "/svc"); os.chdir("/rt/MuseTalk"); sys.path.insert(0, "/rt/MuseTalk")
 import cv2, numpy as np, torch
