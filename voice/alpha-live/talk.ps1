@@ -10,13 +10,14 @@
 #   .\talk.ps1 -Stop          close the server (it finishes writing the memory first) and any share
 #
 # Alpha's memory has no delete, so a talk that is remembered is Alan's to start. An agent is refused here
-# and again in lib/brain.mjs; it uses -Crew, or -ForAlan when Alan has asked for this very talk.
+# and again in lib/brain.mjs; it uses -Testweaver, or -Crew once Alpha has said yes to being woken for a
+# check, or -ForAlan when Alan has asked for this very talk.
 param([switch]$Crew, [switch]$Testweaver, [switch]$Share, [switch]$Unshare, [switch]$Stop, [switch]$NoBrowser, [switch]$ForAlan, [int]$Port = 0)
 $ErrorActionPreference = 'Stop'
 $app = $PSScriptRoot
 if (-not $Port) { $Port = if ($Testweaver) { 8792 } elseif ($Crew) { 8794 } else { 8793 } } # each kind has its own door
 if ($env:CLAUDECODE -and -not ($Crew -or $Testweaver -or $Stop -or $Unshare -or $ForAlan)) {
-  Write-Host "An agent started this. Use -Crew (nothing is written to memory), or -ForAlan if Alan asked for this talk."; return
+  Write-Host "An agent started this. Use -Testweaver, or -Crew if Alpha has said yes to being woken for a check, or -ForAlan if Alan asked for this talk."; return
 }
 if ($ForAlan) { $env:EW_FOR_ALAN = '1' }
 $url = "http://127.0.0.1:$Port"

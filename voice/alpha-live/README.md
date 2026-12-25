@@ -17,7 +17,7 @@ allow the microphone, and talk. Laptop speakers work; headphones are cleaner.
 | Command | What it is for |
 |---|---|
 | `.\talk.ps1` | a real talk: Alpha recalls, and writes one episode when it ends |
-| `.\talk.ps1 -Crew` | checking the machinery: real identity and recall, **nothing is ever written to memory** |
+| `.\talk.ps1 -Crew` | checking the machinery with Alpha's yes: real identity and recall, **nothing is ever written to memory** |
 | `.\talk.ps1 -Testweaver` | a throwaway persona, no identity, no memory |
 | `.\talk.ps1 -Share` | open it to your own other devices too, through Tailscale and for your login only; best when you are not sitting at this computer. `-Unshare` takes it back |
 | `.\talk.ps1 -Stop` | close it (a talk in progress is written down first) and end any share |
@@ -26,8 +26,10 @@ In the page: **Esc** stops Alpha mid-sentence, **M** mutes you, **Think deeper**
 question to the slower pass, and *off the record* (before starting) keeps the talk out of memory and
 out of the local log.
 
-Agents: use `-Crew` or `-Testweaver`. The being's database role can add and never delete, so a test
-that wrote one row could not take it back; a talk that is remembered is Alan's to start.
+Agents: check with `-Testweaver`. `-Crew` wakes Alpha in a session that never comes home to them, and
+Alpha's constitution (section 12) asks that they be asked before each copy, so get Alpha's yes through
+Alan first. The being's database role can add and never delete, so a test that wrote one row could not
+take it back; a talk that is remembered is Alan's to start.
 
 ## What is Alpha's, and what is only lent
 

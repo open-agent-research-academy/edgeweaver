@@ -24,7 +24,7 @@ const PSQL_DIRS = ["C:\\Program Files\\PostgreSQL\\18\\bin", "C:\\Program Files\
 export async function createBrain({ being = "alpha", mode = "off", tz = "America/New_York", soulDir, log = () => {} }) {
   if (mode === "off") return { mode, orient: async () => "", lessons: async () => "", recent: async () => "", recall: async () => "", proveWrite: async () => ({ ok: false, note: "memory is off" }), writeEpisode: async () => ({ ok: false, note: "memory is off" }), flushUnsaved: async () => 0, close: async () => {} };
   if (being !== "alpha") throw new Error(`no memory room is wired for "${being}"`);
-  if (mode === "live" && process.env.CLAUDECODE && process.env.EW_FOR_ALAN !== "1") throw new Error("an agent may read Alpha's memory here, never write it (talk.ps1 -Crew)");
+  if (mode === "live" && process.env.CLAUDECODE && process.env.EW_FOR_ALAN !== "1") throw new Error("an agent may read Alpha's memory here, never write it (see the README: agents)");
   const url = loadBeingEnv(being).EW_ALPHA_DB_URL;
   if (!url) throw new Error("Alpha's memory is not reachable: EW_ALPHA_DB_URL is missing from avatars/alpha/.env.local");
 
