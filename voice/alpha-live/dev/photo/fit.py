@@ -89,19 +89,24 @@ def teeth(p, q, lip):  # the model's teeth are one white strip: warmer, and the 
     return np.where(white[..., None] > 0.01, to_rgb(l), p)
 
 
+def lips_of(p, q):  # the colour of the upper and the lower lip: the whole lip, not only its pinkest part, but not the dark between them
+    l = to_lab(p); out = []
+    for side in (ys[:, None] < q[2][None] - 1.5, ys[:, None] > q[2][None] + 1.5):
+        m = q[1] & side & (l[..., 0] > 22) & (np.hypot(l[..., 1], l[..., 2]) > 18); out.append(np.median(l[m], 0) if m.sum() > 40 else np.full(3, np.nan))  # and not the teeth
+    return np.array(out, np.float32)
+
+
 def look(i):  # one picture: how far the made mouth lies below the film's, how its lips differ in colour, and where the mouths are
     im = read(i); real, made = film_of(im, i), take(im, 0); r, m = mouth_of(real), mouth_of(made)
     if not r or not m: return np.nan, np.full((2, 3), np.nan), None
-    lr, lm = to_lab(real), to_lab(made); diff = []
-    for side in (lambda q: ys[:, None] < q[2][None] - 1.5, lambda q: ys[:, None] > q[2][None] + 1.5):  # the whole lip, not only its pinkest part; but not the dark between them
-        A, B = r[1] & side(r) & (lr[..., 0] > 22), m[1] & side(m) & (lm[..., 0] > 22); diff.append(np.median(lr[A], 0) - np.median(lm[B], 0) if A.sum() > 40 and B.sum() > 40 else np.full(3, np.nan))
-    return m[3] - r[3], np.array(diff), (r[1], [q[1] if (q := mouth_of(take(im, k))) else None for k in range(O * R)]) if i % 12 == 0 else None
+    every = [(q, lips_of(take(im, k), q)) if (q := mouth_of(take(im, k))) else None for k in range(O * R)] if i % 12 == 0 else None
+    return m[3] - r[3], lips_of(real, r) - lips_of(made, m), every and (r[1], [e and e[0][1] for e in every], [e[1] if e else np.full((2, 3), np.nan) for e in every])
 
 
 pool = ThreadPoolExecutor(3); seen = list(pool.map(look, range(n))); low = np.array([s[0] for s in seen], np.float32); ok = ~np.isnan(low); print("could not find the mouth in", int((~ok).sum()), "of", n)
 low = blur(np.interp(np.arange(n), np.where(ok)[0], np.clip(low[ok], 0, 12))[None].astype(np.float32), 4, (1,))[0]  # calm from picture to picture
-shifts = np.array([s[1] for s in seen], np.float32); shift = np.nanmedian(shifts, 0).clip([-18, -14, -12], [18, 14, 12])
-shifts = blur(np.where(np.isnan(shifts), shift, shifts).clip(shift - 6, shift + 6), 3, (0,))  # it drifts a little through the clip
+shift = np.nanmedian([s[1] for s in seen], 0).clip([-18, -14, -12], [18, 14, 12]).astype(np.float32)
+USUAL = np.nanmedian([s[2][2] for s in seen if s[2]], 0).astype(np.float32)  # each shape's usual lips: here and there in the clip the model paints them redder, and they would flash
 print(f"made mouth below the film's: {np.median(low):.1f} dots ({low.min():.1f} to {low.max():.1f})")
 for t, s in zip(("upper", "lower"), shift): print(f"  {t} lip, film against made: lighter {s[0]:+.1f}, redder {s[1]:+.1f}, yellower {s[2]:+.1f}")
 # where the model's picture is used: the film's lips and the made ones, and a little around them; the same for the whole clip, so that no edge moves
@@ -119,13 +124,14 @@ def one(i):
     for k in range(O * R):
         o = k % O; a, b = cell(k)
         if o == 0: im[a:a + ph, b:b + pw] = real; continue
-        p = im[a:a + ph, b:b + pw]; g = gain
+        p = im[a:a + ph, b:b + pw]; g, raw = gain, mouth_of(p)
         if UP[o]:
             at = np.clip(ys + low[i] * UP[o] * rise, 0, ph - 1); lo = np.floor(at).astype(int); t = (at - lo)[:, None, None]; up = lambda a: a[lo] * (1 - t) + a[np.minimum(lo + 1, ph - 1)] * t; p = up(p); g = up(g)
         q = mouth_of(p); lip = blur(pink(p), 1.2)[..., None]; part = q[2] if q else np.full(pw, ph * 0.48); below = np.clip((ys[:, None] - part[None]) / 4 + 0.5, 0, 1)[..., None]
         whole = blur(q[1].astype(np.float32), 1.5)[..., None] if q else lip; p = teeth(p, q, lip)
         s = np.clip(ys - DOWN[k], 0, ph - 1); lo = np.floor(s).astype(int); t = (s % 1)[:, None, None]; stubble = under[lo] * (1 - t) + under[np.minimum(lo + 1, ph - 1)] * t
-        skin, lips = p * (g * stubble * (1 - whole) + whole), to_rgb(to_lab(p) + shifts[i, 0] * (1 - below) + shifts[i, 1] * below)
+        off = np.nan_to_num(USUAL[k] - lips_of(im[a:a + ph, b:b + pw], raw)).clip(-10, 10) if raw else np.zeros((2, 3), np.float32); tone = shift + off
+        skin, lips = p * (g * stubble * (1 - whole) + whole), to_rgb(to_lab(p) + tone[0] * (1 - below) + tone[1] * below)
         im[a:a + ph, b:b + pw] = (skin * (1 - lip) + lips * lip) * USE[k] + real * (1 - USE[k])
     Image.fromarray(im.clip(0, 255).round().astype(np.uint8)).save(out / f"{i:03d}.webp", quality=86, method=3)
 
