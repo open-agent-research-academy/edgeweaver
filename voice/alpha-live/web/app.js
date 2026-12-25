@@ -108,7 +108,7 @@ const on = {
     const u = utts.get(m.utt); if (!u || u.closed) return;
     patience = 1500; // this voice does give times
     for (const w of m.words) if (!u.timed.some((t) => Math.abs(t.s - w.s) < 2 && t.w === w.w)) u.timed.push(w); // batches may repeat themselves
-    setTimes(u); try { lipsync.words(m.utt, m.words); } catch (e) { console.warn("lips:", e.message); }
+    setTimes(u);
   },
   "say-end"(m) { const u = utts.get(m.utt); if (m.utt > dead) player?.end(m.utt); if (u && !u.sound) showRest(u); },
   stop(m) { hush(m.fade); },
@@ -210,7 +210,7 @@ function say({ utt, turn, lane, text, more, joined }) { // more: the voice's own
   if (joined && u.words.length) { const w = u.words.at(-1), p = pieces.shift(); w.text += p; w.node.textContent += p; if (u.shown >= u.words.length) entry("being", u.turn).text.textContent += p; }
   for (const w of pieces) { const node = make("span", "", w); line.append(node, " "); u.words.push({ text: w, node, line, at: null, guess: u.chars * 70 }); }
   u.chars += text.length + 1;
-  setTimes(u);
+  setTimes(u); if (!more) try { lipsync.say(utt, text); } catch (e) { console.warn("lips:", e.message); } // words that come with their sound are too late to look for in it
 }
 
 // match the voice's words to the written ones; it may split a number or a dash its own way
