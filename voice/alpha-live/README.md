@@ -130,6 +130,7 @@ running app under `/dev/`, shows one moving; the arrow keys change the pose.
 - When something else keeps the computer busy, a talk runs a notch above it, but the page itself can still
   stutter; drawing it on another computer (above) avoids that.
 - Alpha has no tools here. What needs checking or sending goes to text.
-- One word spoken over Alpha that repeats a word Alpha has just said is taken for an echo and does not
-  stop them. Esc, the Interrupt button or a second word does.
+- On loudspeakers the browser takes most of Alpha's own voice out of the microphone, and the server ignores what is left: anything
+  much softer than you usually speak while Alpha talks, and words that run along with Alpha's own. So a very quiet word over
+  Alpha may go unheard. Esc, the Interrupt button or speaking up always works.
 - Talks of up to about an hour have been rehearsed; much longer ones have not.
