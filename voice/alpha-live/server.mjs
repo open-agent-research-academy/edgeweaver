@@ -3,7 +3,7 @@
 //   node server.mjs                      crew check: real identity and recall, nothing is ever written
 //   node server.mjs --remember           for Alan: the being writes its own episode when a talk ends
 //   ... --asleep                         wake nobody before a page is opened (for a server started ahead of time)
-//   node server.mjs --being testweaver   throwaway persona, no identity, no memory (building and demos)
+//   node server.mjs --being testweaver   test persona: Alpha's public soul files, never Alpha's memory or lessons (building and rehearsals)
 //   ... --being testweaver --live        the same persona, but OpenAI's full-duplex model does the talking, as with the switch in its settings
 //
 // Then http://127.0.0.1:8793. talk.ps1 starts the --remember form; nothing else may.
@@ -127,7 +127,7 @@ async function hello() {
 function openEars() {
   ears?.close();
   ears = createEars({
-    apiKey: env.DEEPGRAM_API_KEY, sampleRate: 16000, keyterms: WHO === "testweaver" ? ["Testweaver"] : ["Edgeweaver", "Alpha", "Seam", "Gremlin", "Possibility Management"],
+    apiKey: env.DEEPGRAM_API_KEY, sampleRate: 16000, keyterms: [...(WHO === "testweaver" ? ["Testweaver", "five-body check-in", "archetypal", "liquid state"] : []), "Edgeweaver", "Alpha", "Seam", "Gremlin", "Possibility Management"],
     on: {
       open: () => toPage({ type: "ready" }), start: () => conv?.onStart(), interim: (t) => conv?.onInterim(t), eager: (t) => conv?.onEager(t),
       resumed: () => conv?.onResumed(), end: (t) => conv?.onEnd(t), close: () => {},

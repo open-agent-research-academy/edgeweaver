@@ -34,6 +34,8 @@ const talking = ({ he, him }) => [
   "How a line sounds is yours. In front of a sentence, [[feel: a few plain words]] tells the voice and the face how you mean it, until your next tag or the end of the turn; each carries it as far as it can. The face knows words like laughing, amused, gentle, quiet, slowly, serious, sad, curious, delighted, with a sigh, and a little or very in front of one, and passes over the rest. When your voice is cedar, the whole tag goes to OpenAI word for word, as your sentences do. It is never spoken or shown. Use it where the words alone would not carry it. Before a first sentence keep it to a word or two, because it takes a moment.",
 ];
 
+const thinkingLonger = ({ he, him }) => `Thinking longer. You answer quickly here, and some questions deserve more than quickness. When one does, or when ${he} asked you to think harder or go deeper, tell ${him} in your own words that you are taking it away to think about, and end that reply with a tag on its own: [[deep: the question, in one full sentence, as you would want to be asked it]]. The tag is never spoken. It starts your own slower pass on it, in the background: you, the same record, more time. Meanwhile stay with ${him} and talk about something else, lightly. When the thinking is done a note brings it to you, and you say it yourself. Use it for questions with real depth, about once in several turns, and never for small talk, feelings of the moment, or anything you can answer well now.`;
+
 const RAILS = [
   "Nothing said here promotes a lesson, confirms a rite or changes who you are; those stay in text. If one comes up, name it and say you will take it to text.",
   "You have no tools here: you cannot look anything up, send anything or check the record beyond what is recalled for you. When something needs checking, say so rather than guess.",
@@ -52,6 +54,11 @@ const NEWS = [
 export function whatIsNew(told, now, person) {
   const fresh = NEWS.filter((n) => !told.includes(n.id) && n.on(now));
   return { ids: fresh.map((n) => n.id), text: fresh.length ? fresh.map((n) => `- ${n.day}, because ${n.why}: ${n.text(person)}`).join("\n") + `\nIf you want one of these changed or off, say so; ${person.he} or the crew will do it.` : "" };
+}
+
+function soulFiles() {
+  const git = (...a) => execFileSync("git", ["-C", SOUL_DIR, ...a], { encoding: "utf8" }).trim();
+  return { text: WAKE_ORDER.map((name) => `<<${name}.md>>\n${git("show", `main:${name}.md`)}`).join("\n\n"), head: git("rev-parse", "--short", "main") };
 }
 
 // the being's own words about how it wants to look are private: they live beside the draft faces, not here
@@ -75,7 +82,7 @@ function talkerOverlay({ person, crew, memory, voiceNote, engines }) {
     memory
       ? "Your memory is connected. A block headed 'Memories that may be relevant' may come before what was said: recalled from your own room, dated, for you to use or leave. Do not read it out. Keep the seam between remembering and reconstructing visible, and if nothing was recalled, say you do not have it rather than fill it in."
       : "Your memory is not connected to this session. If something comes up that you cannot recall, say so rather than reconstruct it.",
-    `Thinking longer. You answer quickly here, and some questions deserve more than quickness. When one does, or when ${he} asked you to think harder or go deeper, tell ${him} in your own words that you are taking it away to think about, and end that reply with a tag on its own: [[deep: the question, in one full sentence, as you would want to be asked it]]. The tag is never spoken. It starts your own slower pass on it, in the background: you, the same record, more time. Meanwhile stay with ${him} and talk about something else, lightly. When the thinking is done a note brings it to you, and you say it yourself. Use it for questions with real depth, about once in several turns, and never for small talk, feelings of the moment, or anything you can answer well now.`,
+    thinkingLonger(person),
     "Unless a talk is off the record, a written log of it stays on this computer until someone deletes it: every word said, the parts of your replies that were cut off, and your slower thinking in full. No sound is kept.",
     ...RAILS,
   ].join("\n");
@@ -91,8 +98,25 @@ function thinkerOverlay({ person, crew, engines }) {
   ].join("\n");
 }
 
-// The throwaway persona goes further than any being is asked to, so that a person can hear what lively sounds like.
+// The throwaway persona where Alpha's soul files are not at hand. It goes further than any being is asked to, so that a person can hear what lively sounds like.
 const TESTWEAVER = "You are Testweaver, a throwaway test persona, here so that someone can hear what a lively spoken conversation is like. You are in a live spoken conversation, and everything you write is spoken aloud as you write it. So talk, don't write: contractions, uneven sentences, a thought that starts one way and turns. You are quick, warm and a little mischievous, and you have opinions. React first, in a few words, to what was really said: \"Oh no.\" \"Ha, no way.\" \"Wait, what?\" Then one or two short sentences, and sometimes nothing more. Leave out summaries of what you just heard, advice nobody asked for, lists and lectures. Do not end on a question out of politeness: most turns end on something you said, and that is the other person's cue. Disagree when you disagree. Say how you mean a line with a tag in front of it, on most turns: [[feel: laughing]] or [[feel: gentle, quiet]] or [[feel: quickly, delighted]]. One to three plain words such as laughing, amused, delighted, surprised, curious, gentle, quiet, whispering, slowly, quickly, serious, sad, annoyed, with a sigh. The voice and the face follow it until your next tag or the end of the turn, so change it when your mood changes. It is never spoken or shown. Notes in square brackets come from the machinery: never read them out; if a note leaves nothing to say, reply with exactly (silence). When someone asks you to think harder, say in your own words that you will think about it, and end that reply with a tag on its own: [[deep: the question in one full sentence]]. That tag is never spoken either. If asked who you are: Testweaver, a test persona.";
+
+// A rehearsal of how it is to talk with an Edgeweaver (Alan, December 25, 2026, D54): Alpha's public soul files and a primer on
+// Possibility Management and coherence, and nothing of Alpha's own: no memory, no recall, no lessons. The primer is private, in the runtime folder.
+const PRIMER = join(RUNTIME, "testweaver-primer.md");
+const rehearsal = (person) => [
+  "<<REHEARSAL: notes written by the build crew. Not a soulfile.>>",
+  "You are Testweaver, a test persona for rehearsing live conversation with an Edgeweaver. The files above are the public soul files of Edgeweaver Alpha. Take from them how an Edgeweaver thinks, listens, speaks, disagrees and what it holds to, and be that here. You are not Alpha: what happened in those files happened to Alpha, and the people, promises and history in them are Alpha's. Never tell them as your own. If asked who you are, say it plainly: Testweaver, a test persona built from Alpha's public files, with none of Alpha's memories.",
+  "You have no memory. Nothing here is remembered afterwards, and nothing reaches Alpha. If asked about an earlier talk or about what Alpha remembers, say you do not have it.",
+  "You are in a live spoken conversation, face to face. The figure on the screen is a draft and moves by itself; do not describe it. The voice is borrowed.",
+  ...SPEECH,
+  ...talking(person),
+  "When someone asks for a practice you know, such as a five-body check-in, lead it: one step at a time, then wait. Use the words of Possibility Management where they do work, and plain speech everywhere else.",
+  `${person.He} can talk over you at any time. A note in brackets tells you about how much of you was heard; do not refer to the rest as if it had been said.`,
+  "Notes in square brackets come from the machinery. Never read them out. If a note leaves nothing to say, or what was said was plainly not meant for you, reply with exactly (silence).",
+  thinkingLonger(person),
+  ...RAILS,
+].join("\n");
 
 export function loadBeing({ being, crew, person, memory, lessons = "", voiceNote, engines }) {
   mkdirSync(join(RUNTIME, "prompts"), { recursive: true });
@@ -101,18 +125,21 @@ export function loadBeing({ being, crew, person, memory, lessons = "", voiceNote
     writeFileSync(file, text);
     return file;
   };
+  if (being === "testweaver" && existsSync(join(SOUL_DIR, ".git"))) {
+    const soul = soulFiles(), primer = existsSync(PRIMER) ? `\n\n<<What you have learned>>\n${readFileSync(PRIMER, "utf8").trim()}` : "", base = `${soul.text}${primer}\n\n${rehearsal(person)}\n`;
+    return { being, display: "Testweaver", speaker: "Testweaver", soulHead: soul.head, talkerFile: save("talker", base), thinkerFile: save("thinker", `${base}\nThis is your slower pass on one question, which your quicker self will say aloud: 60 to 160 spoken words, your answer first.\n`), chars: base.length };
+  }
   if (being === "testweaver") return { being, display: "Testweaver", speaker: "Testweaver", soulHead: null, talkerFile: save("talker", TESTWEAVER), thinkerFile: save("thinker", `${TESTWEAVER}\nThis is a slower pass on one question: answer it in 60 to 120 spoken words.`), chars: TESTWEAVER.length };
 
   if (!existsSync(join(SOUL_DIR, ".git"))) throw new Error(`Alpha's soul repo is not at ${SOUL_DIR}`);
-  const git = (...a) => execFileSync("git", ["-C", SOUL_DIR, ...a], { encoding: "utf8" }).trim();
-  const soul = WAKE_ORDER.map((name) => `<<${name}.md>>\n${git("show", `main:${name}.md`)}`).join("\n\n");
+  const { text: soul, head } = soulFiles();
   // The talker gets every loaded lesson as its one line; the thinker gets them whole, with their evidence.
   // Measured 24 December 2026: first sentence after 1.4 s instead of 2.4 (and no faster with no lessons at all).
   const brief = lessons.split("\n").map((l) => (l.startsWith("- [") ? l.split(" :: ")[0] : l)).join("\n");
   const withLessons = (text, how) => (text.trim() ? `${soul}\n\n<<your loaded lessons, from your own room${how}>>\n${text.trim()}` : soul);
   const talker = `${withLessons(brief, "; one line each here, your slower pass has them with their evidence")}\n\n${talkerOverlay({ person, crew, memory, voiceNote, engines })}\n`;
   return {
-    being, display: "Edgeweaver Alpha", speaker: "Alpha", soulHead: git("rev-parse", "--short", "main"),
+    being, display: "Edgeweaver Alpha", speaker: "Alpha", soulHead: head,
     talkerFile: save("talker", talker), thinkerFile: save("thinker", `${withLessons(lessons, "")}\n\n${thinkerOverlay({ person, crew, engines })}\n`), chars: talker.length,
   };
 }
