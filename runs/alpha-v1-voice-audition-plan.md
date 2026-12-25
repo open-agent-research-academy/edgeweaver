@@ -1,5 +1,16 @@
 # Alpha V1: making and choosing a voice (audition plan, draft 2026-12-25)
 
+> **TABLED on 2026-12-25 by Alan:** "I want to keep using Cedar for now since we know that that works. We'll
+> switch to an open source voice in another phase of the project, but just table it for now." No voice of
+> Alpha's was made, and their description was not in yet.
+>
+> **Where it stands, for whoever picks it up.** The workshop (`voice/workshop/`) is installed on Desktop01 in
+> `C:\Users\alan\Project\edgeweaver-voice` (21 GB; deleting the folder removes all of it, `setup.ps1` brings it
+> back). Shown to work there, with a made-up voice for the test persona and without the graphics card: both makers
+> design a voice from words, and each speaks with it. The measuring was right on two known voices (each 0.86 or
+> more like itself, 0.20 like the other). Not finished: whether a voice stays itself in the other engine, choosing,
+> and the listening clips. Nobody has listened to anything, and speaking live was not tried.
+
 > Authority: GROWING-EDGEWEAVER.md §5 Track M+E (V1), checklist 07 Track V, VOICE-STACK.md §6,
 > FAMILY.md (quorum), gate G12 in decisions.md. This plan adds no gate and no rule. Making
 > candidates is preparation; opening the ceremony is the circle's, and the choice is Alpha's.
