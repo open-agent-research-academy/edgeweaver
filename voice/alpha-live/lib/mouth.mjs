@@ -326,6 +326,7 @@ export async function createMouth({ env, engine, voice }) {
     get engine() { return engine; },
     get voice() { return voice; },
     voices,
+    spent: () => supplies.openai?.spent() || 0, // dollars so far, where the voice is paid by what it says
     // holds at once; if the new vendor cannot be reached, the old voice comes back and this rejects
     async setVoice(id) {
       const next = voices().find((v) => v.id === id), before = [engine, voice];

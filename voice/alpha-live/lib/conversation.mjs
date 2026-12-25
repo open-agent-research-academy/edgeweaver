@@ -23,11 +23,11 @@ export const TIMING = {
   loneWordMs: 600,         // one lone word counts as an interruption once it has stood this long
   shareMs: 1200,           // he is talking and so is it: it goes on this long, then gives way
   answerMs: 1100,          // about what an answer takes to form: the sentence it will be in by then is the last it finishes
-  sentenceMs: 3600,        // but it does not hold on longer than this to reach the end of a sentence
+  sentenceMs: 3600,        // but it does not hold on longer than this to reach the end of a sentence,
+  askedMs: 2300,           // or than this when he has asked something: then it breaks off where its voice rests at a comma
   murmurGapMs: 7000,       // between two listening sounds, at least
   murmurWords: 9,          // and only once he has said this much since the last
-  humMs: 150,              // he has asked, and no answer has begun: it may be heard thinking
-  humGapMs: 18000,         // but not at every question
+  humGapMs: 9000,          // between two sounds of thinking
   deepGapMs: 900,          // quiet needed before a deeper answer is brought back
   quietMs: 6000,           // quiet during deeper thinking before the being may say something small
   quietAgainMs: 12000,     // and before a second small thing; never a third
@@ -40,6 +40,7 @@ const REACTIONS = new Set("mm mmm mhm mmhm hmm hm huh uh uhhuh um ah oh ooh aha 
 const INTERRUPTS = new Set("wait stop hold hang no nope sorry actually but excuse pause quiet hey alpha seam shh shush listen".split(" "));
 const COMMON = new Set("about that this what when where which would could should there their they them then than have been were with from your yours just like know think really yeah okay well want going gonna some something thing things very much more kind sort mean said tell".split(" "));
 
+const ASKS = /\?\s*$|^\W*(?:(?:so|okay|ok|well|and|but|oh) )?(?:tell|show|explain|describe|give|what|why|how|when|where|who|which|do|does|did|are|is|was|were|can|could|would|will|should|have|has)\b/i; // he wants something of it
 const tokens = (t) => String(t).toLowerCase().replace(/[\u2019']/g, "").match(/[\p{L}\p{N}]+/gu) || [];
 const same = (a, b) => tokens(a).join(" ") === tokens(b).join(" ");
 const join2 = (a, b) => [a, b].map((x) => (x || "").trim()).filter(Boolean).join(" ");
@@ -87,7 +88,7 @@ export class Conversation {
       recent && `Your most recent memories, oldest first, for orientation and not to be recited:\n${recent}`,
       this.offRecord && `${p.He} ${p.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory.`,
       `Greet ${p.him} in your own words, in one or two short sentences, and leave ${p.him} room.${this.being.being === "alpha" ? " Say in the greeting that this voice is borrowed: you asked, on December 24, 2026, for that to be said out loud at the start." : ""}]`,
-      this.flow.murmurs && `[When the greeting is written, add two tags on their own, with very short sounds or words separated by |. [[murmurs: ...]] has three to five that you would make while ${p.he} is talking, the way a person says "mm" to show they are there. [[hums: ...]] has two or three that you would make when ${p.he} ${p.has} asked you something and you are still finding your words. They are yours to choose; the timing is the machinery's, now and then and never at every turn. "none" in either keeps you quiet there.]`,
+      this.flow.murmurs && `[When the greeting is written, add two tags on their own, with very short sounds or words separated by |. [[murmurs: ...]] has three to five that you would make while ${p.he} is talking, the way a person says "mm" to show they are there. [[hums: ...]] has three or four that you would make when ${p.he} ${p.has} asked you something and you are still finding your words. They are yours to choose; the timing is the machinery's, now and then and never at every turn. "none" in either keeps you quiet there.]`,
     ].filter(Boolean).join("\n\n");
     this.begin({ note });
   }
@@ -114,8 +115,8 @@ export class Conversation {
     this.hearing(false);
     if (!text.trim() || this.ownEcho(text)) return;
     if (this.audible()) { if (this.sharing && this.judge(text, true) === "real") this.behind(text); return; }
-    this.murmur();
     const full = join2(this.carry, text), r = this.reply;
+    if (ASKS.test(full)) this.hum(); else this.murmur();
     if (r?.spec) { if (same(r.userText, full)) return; this.drop(r); }
     else if (r) return;
     this.openTurn();
@@ -164,7 +165,7 @@ export class Conversation {
   behind(text) {
     const r = this.reply, full = join2(this.carry, text), n = this.next;
     if (n) { if (same(n.userText, full)) return n; this.drop(n); }
-    this.openTurn(); this.shorten(r);
+    this.openTurn(); this.shorten(r, ASKS.test(full));
     return this.begin({ userText: full, spec: true, behind: r });
   }
 
@@ -174,26 +175,49 @@ export class Conversation {
     const n = r.sentences.slice(0, i + 1).join(" ").split(/\s+/).length, w = r.words[n - 1];
     return w && (r.words[n] || r.voiceDone) ? w.e + 40 : undefined;
   }
-  shorten(r) {
+  shorten(r, asked) {
     if (r.keep || r.noVoice) return; // with no voice, its words are on the page already
-    const at = this.playedNow(r), ends = r.sentences.map((_, i) => this.endOf(r, i));
-    let k = ends.findIndex((e) => e === undefined || e > at + TIMING.answerMs);
-    if (k < 0) k = r.sentences.length - 1;
-    if (ends[k] === undefined || ends[k] > at + TIMING.sentenceMs) { const now = ends.findIndex((e) => e === undefined || e > at + 200); if (now >= 0) k = now; }
+    const at = this.playedNow(r), long = at + (asked ? TIMING.askedMs : TIMING.sentenceMs), ends = r.sentences.map((_, i) => this.endOf(r, i)), after = (ms) => ends.findIndex((e) => e === undefined || e > ms);
+    let k = after(at + TIMING.answerMs), rest = null; if (k < 0) k = r.sentences.length - 1;
+    if (ends[k] === undefined || ends[k] > long) { // that sentence is a long one: a comma in it, or the end of the sentence it is in now
+      rest = this.restIn(r, k, at + TIMING.answerMs - 300, long + 400);
+      if (!rest) { const now = after(at + 200); if (now >= 0 && now < k) k = now; else rest = this.restIn(r, k, at + 350, Infinity); }
+    }
     r.keep = k + 1; r.mind?.cancel(); r.mindDone = true;
+    if (rest) { const all = r.sentences[k].split(/\s+/); r.dropped = [all.splice(rest.words).join(" "), ...r.sentences.splice(k + 1)].join(" "); r.sentences[k] = all.join(" "); r.broke = true; return this.trimAt(r, rest.ms); }
     if (r.keep < r.sentences.length) { r.dropped = r.sentences.splice(r.keep).join(" "); this.trim(r); }
     else if (!r.voiceDone) r.voice?.finish();
   }
   trim(r) { // as soon as it is known where its last sentence ends
-    const ms = r.trimmed ? undefined : this.endOf(r, r.keep - 1); if (ms === undefined) return;
+    const ms = r.trimmed ? undefined : this.endOf(r, r.keep - 1); if (ms !== undefined) this.trimAt(r, ms);
+  }
+  // inside sentence k, the first place where the voice rests at a comma: { ms, words of the sentence said by then }
+  restIn(r, k, from, to) {
+    const before = r.sentences.slice(0, k).join(" ").split(/\s+/).filter(Boolean).length, n = r.sentences[k].split(/\s+/).length;
+    for (const ms of r.rests) {
+      if (ms < from) continue; if (ms > to) break;
+      let i = -1, off = 420; for (let j = before; j < Math.min(r.words.length, before + n - 1); j++) if (Math.abs(r.words[j].e - ms) < off) { off = Math.abs(r.words[j].e - ms); i = j; }
+      for (const j of [i, i - 1, i + 1]) if (i >= 0 && j >= before && j < before + n - 1 && r.words[j] && Math.abs(r.words[j].e - ms) < 420 && /[,;:…]["'”’)]*$/.test(r.words[j].w)) return { ms, words: j - before + 1 };
+    }
+  }
+  // the pauses in its sound, as it comes
+  hark(r, pcm) {
+    for (let i = 0; i + 1 < pcm.length; i += 960) {
+      let loud = 0; const end = Math.min(pcm.length - 1, i + 960); for (let k = i; k < end; k += 8) loud = Math.max(loud, Math.abs(pcm.readInt16LE(k)));
+      const ms = (end + 1 - i) / 48; r.harked += ms;
+      if (loud < 420) r.still += ms; else { if (r.still >= 70 && r.harked > r.still + 200) r.rests.push(Math.round(r.harked - ms - r.still / 2)); r.still = 0; }
+    }
+  }
+  trimAt(r, ms) {
     r.trimmed = true; r.voice?.cancel(); r.audioMs = Math.min(r.audioMs, ms); r.words = r.words.filter((w) => w.s < ms); r.voiceDone = true;
-    this.send({ type: "trim", utt: r.utt, ms, keep: r.keep }); this.watchEnd(r);
+    this.send({ type: "trim", utt: r.utt, ms, words: r.sentences.join(" ").split(/\s+/).length }); this.watchEnd(r);
   }
   // the voice has ended: what was formed behind it is the reply now
   follow() {
     const n = this.next; if (!n) return false;
     this.next = null; this.reply = n;
     if (n.sure) this.commit(n);
+    if (n.sure && !n.sentences.length && ASKS.test(n.userText)) this.hum(n); // it has stopped for his question, and is still looking
     return n.sure;
   }
 
@@ -215,10 +239,10 @@ export class Conversation {
     if (said - (this.murmuredAt?.turn === this.turn ? this.murmuredAt.said : 0) < TIMING.murmurWords || now - (this.murmuredAt?.at || 0) < TIMING.murmurGapMs || Math.random() < 0.35) return;
     this.murmuredAt = { at: now, turn: this.turn, said, sound: this.aside(this.sounds, this.murmuredAt?.sound) };
   }
-  // he has asked something, and the answer is still being thought: now and then that may be heard
-  hum(r) {
+  // he has asked something, and it is looking for its words: that may be heard, as with anyone. It fills the second a mind needs
+  hum(r = null) {
     const now = Date.now();
-    if (!this.hums.length || this.away || this.hearingNow || this.reply !== r || !r.committed || r.sentences.length || now - (this.hummedAt?.at || 0) < TIMING.humGapMs || now - (this.murmuredAt?.at || 0) < 2500 || Math.random() < 0.3) return;
+    if (!this.hums.length || this.away || (this.reply?.committed && this.reply !== r) || now - (this.hummedAt?.at || 0) < TIMING.humGapMs || now - (this.murmuredAt?.at || 0) < 2500 || Math.random() < 0.2) return;
     this.hummedAt = { at: now, sound: this.aside(this.hums, this.hummedAt?.sound) };
   }
   aside(sounds, last) {
@@ -261,13 +285,13 @@ export class Conversation {
     if (this.sharing) { // it is still speaking: his words go on the record after that sentence, and their answer follows it
       (r.over ??= []).push({ who: this.person.name, text: full });
       if (this.next && !same(this.next.userText, full)) this.drop(this.next);
-      if (!this.next) { this.shorten(r); this.begin({ userText: full, spec: true, behind: r }); }
+      if (!this.next) { this.shorten(r, ASKS.test(full)); this.begin({ userText: full, spec: true, behind: r }); }
       this.next.sure = true; return;
     }
     this.lines.push({ who: this.person.name, text: full });
-    if (r?.spec && same(r.userText, full)) this.commit(r);
-    else { if (r) this.drop(r); this.begin({ userText: full }); }
-    const mine = this.reply; if (mine && this.hums.length && /\?\s*$|^\W*(so |okay |ok |well |and )?(tell|show|explain|describe|give|what|why|how|when|where|who|which|do|does|did|are|is|can|could|would|will)\b/i.test(full)) setTimeout(() => this.hum(mine), TIMING.humMs);
+    if (r?.spec && same(r.userText, full)) return this.commit(r);
+    if (r) this.drop(r);
+    this.begin({ userText: full });
   }
 
   onText(text) {
@@ -321,7 +345,7 @@ export class Conversation {
   // ---- a reply, from forming to spoken ----
   begin({ userText = "", note = "", lane = "talk", spec = false, deep = null, behind = null }) {
     if (!userText) this.turn++; // the being speaks first: its own line in the transcript
-    const r = { utt: ++this.uttSeq, turn: this.turn, lane, userText, note, deep, spec, behind, committed: !spec, held: [], sentences: [], words: [], marks: [], tags: [], audioMs: 0, played: 0, playedAt: 0, audible: false, cancelled: false };
+    const r = { utt: ++this.uttSeq, turn: this.turn, lane, userText, note, deep, spec, behind, committed: !spec, held: [], sentences: [], words: [], marks: [], rests: [], still: 0, harked: 0, tags: [], audioMs: 0, played: 0, playedAt: 0, audible: false, cancelled: false };
     if (behind) this.next = r; else this.reply = r;
     if (!spec) this.setState("thinking");
     this.run(r).catch((e) => this.failed(r, e));
@@ -336,7 +360,7 @@ export class Conversation {
       onAudio: (pcm) => {
         if (r.cancelled || r.trimmed) return;
         const head = Buffer.alloc(5); head[0] = 1; head.writeUInt32LE(r.utt, 1);
-        r.audioMs += pcm.length / 48; r.voiceAt ??= Date.now();
+        r.audioMs += pcm.length / 48; r.voiceAt ??= Date.now(); if (this.flow.together) this.hark(r, pcm);
         this.out(r, Buffer.concat([head, pcm]));
       },
       onWords: (words) => { if (!r.cancelled && !r.trimmed) { r.words.push(...words); this.out(r, { type: "words", utt: r.utt, words }); if (r.dropped) this.trim(r); } },
@@ -394,7 +418,7 @@ export class Conversation {
 
   whileSpeaking(r) {
     const { He, he } = this.person, all = r.sentences.join(" ");
-    return `[${He} said this while you were speaking, and you were listening. ${r.dropped ? `You finish your sentence first. This much of your last reply was heard: ${quote(all, 6000)} The rest was not said.` : "All of your last reply was heard."} Go straight on from there and take in what ${he} said: no greeting, nothing said twice. Come back to your own point only if it still matters.]`;
+    return `[${He} said this while you were speaking, and you were listening. ${r.dropped ? `${r.broke ? "You break off at a comma." : "You finish your sentence first."} This much of your last reply was heard: ${quote(all, 6000)} The rest was not said.` : "All of your last reply was heard."} Go straight on from there and take in what ${he} said: no greeting, nothing said twice. Come back to your own point only if it still matters.]`;
   }
 
   giveBack({ told }) {

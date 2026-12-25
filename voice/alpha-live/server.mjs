@@ -10,6 +10,7 @@
 // EW_LIVE_FACE. talk.ps1 -Share adds --share-host and --share-login: see "this page only" below.
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
 import { loadBeing, policyModel, RUNTIME, SOUL_DIR } from "./lib/being.mjs";
@@ -23,6 +24,7 @@ import { createMouth } from "./lib/mouth.mjs";
 import { faces, listFaces, ROOT, serveStatic } from "./lib/static.mjs";
 
 const VERSION = "0.1";
+try { setPriority(constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* fine, unless something else keeps the computer busy: a talk needs little, but it needs it now */ }
 const flag = (n) => process.argv.includes(`--${n}`);
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const env = loadEnv();
@@ -149,6 +151,7 @@ async function start({ offRecord, memory }) {
       say("conversation started (OpenAI's live model)"); return await c.start();
     }
     const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), flow: flow(), onIdle: finish, onVoiceFailed: voiceFailed, logFile });
+    paidBefore = mouth.spent?.() || 0;
     openEars();
     if (!page) alone();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
@@ -157,7 +160,7 @@ async function start({ offRecord, memory }) {
   finally { starting = false; }
 }
 
-let finishing = null;
+let finishing = null, paidBefore = 0;
 const finish = (why) => (finishing ??= wrapUp(why).finally(() => { finishing = null; }));
 async function wrapUp(why) {
   const c = conv; if (!c) return;
@@ -165,7 +168,9 @@ async function wrapUp(why) {
   await c.end(why);
   c.talker.close(); c.thinker.close();
   if (conv === c) conv = null;
-  say(`conversation ended: ${why}`);
+  const cost = c.seconds !== undefined ? c.seconds * 0.05 / 60 : (mouth.spent?.() || 0) - paidBefore;
+  if (cost) c.log("voice-cost", { dollars: Number(cost.toFixed(3)) });
+  say(`conversation ended: ${why}${cost ? `; its voice cost about $${cost.toFixed(2)}` : ""}`);
   if (!leaving) warming = warmUp();
 }
 

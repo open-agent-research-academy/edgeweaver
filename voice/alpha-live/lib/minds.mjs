@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, setPriority, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { resolveClaude } from "../../claude-backend.mjs";
 
@@ -38,6 +38,7 @@ export function createMind({ model, effort = "low", thinking = false, promptFile
     // windowsHide: its own invisible console, so Ctrl+C in the app's terminal does not reach it and the
     // app can still ask for a last word. Node ends the child when the app dies, however it dies.
     const p = proc = spawn(resolveClaude(), args, { cwd, env, windowsHide: true });
+    try { setPriority(p.pid, constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* it still thinks, only later when the computer is busy */ }
     let buf = "", lastWords = "";
     p.stdout.setEncoding("utf8").on("data", (d) => {
       const lines = (buf + d).split("\n");

@@ -45,7 +45,7 @@ Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utt
 | `aside` | `utt, text` | a small listening sound, of the being's own choosing, while the person has the floor. It is no turn and no caption; its sound follows like any other |
 | `words` | `utt, words: [{w, s, e}]` | word times in ms from the start of the utterance's audio |
 | `say-end` | `utt` | all audio of that utterance has been sent |
-| `trim` | `utt, ms, keep` | this utterance ends at `ms` of its sound, after its first `keep` sentences; what comes next follows without a gap |
+| `trim` | `utt, ms, words` | this utterance ends at `ms` of its sound, after its first `words` words; what comes next follows without a gap |
 | `stop` | `reason, fade` | drop queued audio (barge-in), fading over `fade` ms: the rest of the word it is in |
 | `duck` | `on` bool | lower the voice while a possible interruption is judged |
 | `heard` | `turn, text, cut` | what was actually spoken aloud in that turn; `cut: true` if interrupted |

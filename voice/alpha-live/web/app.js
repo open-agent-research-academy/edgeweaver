@@ -115,7 +115,7 @@ const on = {
   // it takes in what you said meanwhile: this sentence is its last, and what it had meant to say after it is let go
   trim(m) {
     player?.trim(m.utt, m.ms); const u = utts.get(m.utt); if (!u) return;
-    const gone = [...new Set(u.words.map((w) => w.line))].slice(m.keep); u.words = u.words.filter((w) => !gone.includes(w.line));
+    u.words.length = Math.min(u.words.length, m.words);
   },
   aside(m) { latest = Math.max(latest, m.utt); }, // a small sound while you talk: heard, not written down
   duck(m) { player?.duck(m.on); },

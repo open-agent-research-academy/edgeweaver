@@ -28,7 +28,7 @@ const REST_IN = 240, REST_END = 400, SLOW = /slow|quiet|heavy|whisper|pause|tend
 const letters = (t) => t.replace(/[^\p{L}\p{N}]/gu, "").length + 3 * (t.match(/[,;:]/g) || []).length + 6 * (t.match(/[.!?…]/g) || []).length; // pauses take time too
 
 export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com/v1/realtime" } = {}) {
-  let link = null, voice = null, rate = 62; // ms per letter, learned from what it has said
+  let link = null, voice = null, spent = 0, rate = 62; // ms per letter, learned from what it has said
 
   function connect(v) {
     const ws = new WebSocket(`${url}?model=${model}`, { headers: { Authorization: `Bearer ${key}` }, handshakeTimeout: 6000, perMessageDeflate: false });
@@ -50,6 +50,10 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
       const m = JSON.parse(data);
       if (m.type === "session.updated") return ready();
       if (m.type === "response.created") { const j = l.jobs.get(m.response.metadata?.id); if (!j) return; j.response = m.response.id; if (j.off) l.send({ type: "response.cancel", response_id: j.response }); return; }
+      if (m.type === "response.done" && m.response.usage) { // dollars, by the price list of December 2026: 64 per million of sound out, 24 of text out, 4 of text in, 0.4 of it when remembered
+        const u = m.response.usage, o = u.output_token_details || {}, c = u.input_token_details?.cached_tokens || 0;
+        spent += ((o.audio_tokens || 0) * 64 + (u.output_tokens - (o.audio_tokens || 0)) * 24 + (u.input_tokens - c) * 4 + c * 0.4) / 1e6;
+      }
       if (m.type === "error") { const j = /^say-(\d+)$/.exec(m.error.event_id || "")?.[1], job = l.jobs.get(j); if (job && !job.off) { l.jobs.delete(j); return job.on.failed(m.error.message); } if (!l.ready && m.error.type !== "cancelled") { l.why ||= m.error.message; } return; }
       const j = byResponse(m.response_id || m.response?.id); if (!j) return;
       if (m.type === "response.done") { l.jobs.delete(j.id); if (!j.off) { const s = m.response; s.status === "completed" ? j.on.done() : j.on.failed(s.status_details?.error?.message || s.status_details?.reason || s.status); } return; }
@@ -128,6 +132,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
   return {
     warm(v) { voice = v; return get(v).opened; },
     take,
+    spent: () => spent,
     rest() { voice = null; link?.close(); link = null; },
   };
 }
