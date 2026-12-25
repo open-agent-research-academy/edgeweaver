@@ -120,9 +120,13 @@ body.no-captions { --near: var(--floor); }
 #settings { position: fixed; inset: calc(var(--edge) + 2.5rem) var(--edge) auto auto; width: 25rem; margin: 0; padding: 1.1rem 1.25rem 1.3rem; border: 1px solid rgb(170 178 208 / .3); border-radius: 10px; background: #0d1530; color: var(--silver); text-shadow: none; }
 #settings label { display: grid; gap: .3rem; color: var(--dim); }
 #settings label + label { margin-top: .9rem; }
+#lips-how { margin-bottom: 1.1rem; }
 #settings label.tick { grid-template-columns: auto 1fr; align-items: center; gap: .65rem; color: var(--silver); }
 #settings label.tick input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #f3bd6b; }
 #settings select { width: 100%; min-height: 2.75rem; padding: 0 .6rem; border: 1px solid var(--dim); border-radius: 6px; background: var(--night); color: var(--silver); }
+#lips-now { float: right; color: var(--silver); }
+#settings input { width: 100%; height: 2rem; margin: 0; accent-color: var(--lamp); }
+#lips-how { margin-top: .35rem; color: var(--dim); font-size: .9375rem; line-height: 1.3; }
 
 /* ---- which parts are here when ---- */
 #talk, #label, #extras, #controls { transition: opacity .6s; }

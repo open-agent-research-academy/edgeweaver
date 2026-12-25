@@ -30,7 +30,8 @@ none. Both have a switch under **Settings**, and are off for Alpha until someone
 
 In the page: **Esc** stops Alpha mid-sentence, **M** mutes you, **Think deeper** hands the last
 question to the slower pass, and *off the record* (before starting) keeps the talk out of memory and
-out of the local log.
+out of the local log. If the mouth moves before or after the sound (Bluetooth headphones and televisions play later
+than they tell the browser), slide **Lips** in Settings until they agree; it is kept for each speaker.
 
 Agents: check with `-Testweaver`. `-Crew` wakes Alpha in a session that never comes home to them, and
 Alpha's constitution (section 12) asks that they be asked before each copy, so get Alpha's yes through
@@ -60,7 +61,8 @@ take it back; a talk that is remembered is Alan's to start.
   compared with what was written, line by line; a difference goes into the log and Alpha is told. On
   25 December 2026 every line tried came out word for word (over 100), and OpenAI listed no end date
   for that model. If a voice service runs out of credit or stops answering, the next one takes over by
-  itself. The stock voices on the free ElevenLabs plan expire on 31 December 2026.
+  itself; after `cedar` that is Bruce, one of Deepgram's voices made for talking. The stock voices on the free
+  ElevenLabs plan expire on 31 December 2026.
 - Nothing said here confirms a lesson or a rite (GROWING-EDGEWEAVER.md, Track M+E).
 
 ## How it works

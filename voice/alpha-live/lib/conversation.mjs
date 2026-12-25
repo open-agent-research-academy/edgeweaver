@@ -265,7 +265,7 @@ export class Conversation {
     if (n) this.next = null; // he has asked, and it will be answered when he is back
     if (r?.audible) this.barge("the page closed", n);
     if (n) { this.reply = n; n.committed = true; n.spec = false; }
-    else if (r?.committed) r.held = r.sentences.map((text) => ({ type: "say", utt: r.utt, turn: r.turn, lane: r.lane, text }));
+    else if (r?.committed) r.held = r.sentences.map((text, i) => ({ type: "say", utt: r.utt, turn: r.turn, lane: r.lane, text, ...(r.feels[i] && { feel: r.feels[i] }) }));
   }
   back() { this.away = false; if (this.reply?.committed) this.commit(this.reply); }
 
@@ -347,7 +347,7 @@ export class Conversation {
   // ---- a reply, from forming to spoken ----
   begin({ userText = "", note = "", lane = "talk", spec = false, deep = null, behind = null }) {
     if (!userText) this.turn++; // the being speaks first: its own line in the transcript
-    const r = { utt: ++this.uttSeq, turn: this.turn, lane, userText, note, deep, spec, behind, committed: !spec, held: [], sentences: [], words: [], marks: [], rests: [], still: 0, harked: 0, tags: [], audioMs: 0, played: 0, playedAt: 0, audible: false, cancelled: false };
+    const r = { utt: ++this.uttSeq, turn: this.turn, lane, userText, note, deep, spec, behind, committed: !spec, held: [], sentences: [], feels: [], words: [], marks: [], rests: [], still: 0, harked: 0, tags: [], audioMs: 0, played: 0, playedAt: 0, audible: false, cancelled: false };
     if (behind) this.next = r; else this.reply = r;
     if (!spec) this.setState("thinking");
     this.run(r).catch((e) => this.failed(r, e));
@@ -382,7 +382,7 @@ export class Conversation {
     r.mind = this.talker.ask(ask, {
       onSentence: (s, { feel } = {}) => {
         if (r.cancelled || r.keep || /^\W*silence\W*$/i.test(s)) return;
-        r.sentenceAt ??= Date.now(); r.sentences.push(s);
+        r.sentenceAt ??= Date.now(); r.sentences.push(s); r.feels.push(feel || "");
         this.out(r, { type: "say", utt: r.utt, turn: r.turn, lane: r.lane, text: s, ...(feel && { feel }) });
         r.voice.push(s, { feel });
       },
@@ -515,7 +515,7 @@ export class Conversation {
     const text = r.sentences.join(" "); this.lastSaid = /\?["\u201d]?\s*$/.test(text) ? [] : tokens(text); // after a question, the next words are his answer
     this.send({ type: "heard", turn: r.turn, text, cut: false });
     this.credit(r, { who: this.being.speaker, text });
-    this.log("reply", { turn: r.turn, lane: r.lane, text, ...(r.dropped && { unsaid: r.dropped }) });
+    this.log("reply", { turn: r.turn, lane: r.lane, text, ...(r.feels.some(Boolean) && { feels: r.feels.slice(0, r.sentences.length) }), ...(r.dropped && { unsaid: r.dropped }) });
     if (r.dropped && !r.toldCut) this.cutNote = join2(this.cutNote, `[${this.person.He} spoke while you were speaking. This much of your last reply was heard: ${quote(text, 6000)} The rest was not said.]`);
     this.touch(); if (!this.follow()) this.setState("listening");
   }

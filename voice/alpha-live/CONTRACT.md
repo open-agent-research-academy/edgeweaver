@@ -132,7 +132,8 @@ await openMic({ deviceId, onFrame(arrayBuffer /* Int16, 16 kHz */), onEnded(reas
 // web/audio/player.js
 await createPlayer({ onProgress({ utt, playedMs, done }) })
   -> { context, resume(), enqueue(utt, int16Array /* 24 kHz */), end(utt), trim(utt, ms), stop(fadeMs), duck(on), setVolume(v),
-       position() /* { utt, ms } leaving the speaker right now, or null */, close() }
+       position(aheadMs) /* { utt, ms } leaving the speaker so many ms from now, or null */,
+       setLate(ms) /* the sound is really this much later than the device says */, close() }
 
 // web/lipsync.js          reads the audio before it is heard, so the mouth is on time; finds the sentence's letters in the sound itself
 createLipsync() -> { say(utt, text) /* each sentence, before its sound */, push(utt, int16Array /* 24 kHz */), at(utt, ms) /* { open, wide, press, glow } */, drop(utt) }
@@ -141,6 +142,9 @@ createLipsync() -> { say(utt, text) /* each sentence, before its sound */, push(
 createPerformer({ seed }) -> { event(message), update(t, dt, { mouth, userLevel, speaking, at /* { utt, ms } leaving the speaker, or null */ }) /* FaceState */, sound(utt, int16Array) }
   // event() takes the server's JSON messages exactly as they arrive (state, hearing, user, say, words, stop, deep, saved ...)
 ```
+
+`web/feel.js` reads the being's own few words about how a line is meant (`readFeel("amused, a little quieter")` gives
+`{ amused: 1, quiet: 0.5 }` and more). The voices and the performer both read them there, so they agree.
 
 `web/index.html`, `web/app.js` and `web/style.css` are the page: they own the WebSocket, the animation
 clock, the captions and the controls, and they load the face named in `hello.face`.

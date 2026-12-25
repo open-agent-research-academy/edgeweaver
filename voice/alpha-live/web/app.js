@@ -286,7 +286,7 @@ async function showFace(id, quality = "high", standIn = false) {
     const next = await (await import(`/faces/${encodeURIComponent(id)}/index.js`)).createFace(canvas, { quality, seed: SEED });
     next.resize(room.clientWidth, room.clientHeight, ratio(quality)); if (pose) next.render(clock, 0, pose);
     if (mine !== faceTry) { next.dispose(); canvas.remove(); return; }
-    const old = face; face = { it: next, id, quality, canvas, standIn }; frames = []; frames.from = performance.now() + 2000;
+    const old = face; face = { it: next, id, quality, canvas, standIn, gl: canvas.getContext("webgl2") }; under = []; frames = []; frames.from = performance.now() + 2000;
     room.dataset.face = `${id} ${quality}`; canvas.className = "here"; showNote();
     if (old) setTimeout(() => { old.it.dispose(); old.canvas.remove(); }, 700);
   } catch (e) {
@@ -297,14 +297,14 @@ async function showFace(id, quality = "high", standIn = false) {
 }
 new ResizeObserver(() => face?.it.resize(room.clientWidth, room.clientHeight, ratio(face.quality))).observe(room);
 
-function watchPace(now, gap) { // the middle frame of a few seconds, so one hiccup or a visit to another tab does not count
+function watchPace(now, gap) { // the usual frame of a few seconds, so one hiccup or a visit to another tab does not count
   if (!face || document.hidden || gap > 1000) { frames = []; frames.from = now + 1000; return; }
   if (now < frames.from) return;
   frames.push(gap); frames.sum = (frames.sum || 0) + gap;
   if (frames.sum < SLOW_FOR_MS) return;
-  const middle = frames.sort((a, b) => a - b)[frames.length >> 1], lighter = LIGHTER[face.quality];
+  const most = frames.sort((a, b) => a - b).slice(0, Math.ceil(frames.length * 0.9)), usual = most.reduce((a, b) => a + b) / most.length, lighter = LIGHTER[face.quality];
   frames = []; frames.from = now;
-  if (middle > SLOW_MS && lighter) showFace(face.id, lighter, face.standIn);
+  if (usual > SLOW_MS && lighter && /idle|listening/.test(state)) showFace(face.id, lighter, face.standIn); // laying a new face stops the page for a second: not when it talks
 }
 
 // ---- the thread between the two: it moves with your voice, and it is cut when your voice is not getting through ----
@@ -362,20 +362,39 @@ function setMiddle(now, want) {
 }
 let hole = 0, openedAt = 0;
 
+// ---- when the picture is seen ----
+// Not when it is drawn, but when the graphics card has finished it and the screen comes round: two frames later on a
+// quick card, five or six on a slow one. So the mouth and the words are drawn for that moment. No more than two frames
+// are under way at once: a longer queue makes the picture no smoother, only later.
+const READ_AHEAD = 15;                           // ms the lipsync reads ahead by itself (LEAD)
+let under = [], seen = 35, drawn = 0, lips = 0;  // seen: ms from drawing a frame to seeing it. lips: set by hand, see Settings
+function settle(now, gap) { // the card has finished a frame: it is on the screen one frame from now
+  const gl = face?.gl;
+  while (under.length && (!gl || !under[0].mark || now - under[0].at > 300 || gl.getSyncParameter(under[0].mark, gl.SYNC_STATUS) === gl.SIGNALED)) {
+    const { at, mark } = under.shift(); if (mark) gl?.deleteSync(mark);
+    if (gap < 100) seen += (now - at + gap - seen) * 0.1; // a hiccup says nothing about the next frame
+  }
+}
+function draw(now) {
+  try { face.it.render(clock, Math.min(0.1, clock - drawn), pose); }
+  catch (e) { console.warn("face stopped:", e.message); face.canvas.remove(); face = null; showFace("testweaver", "low", true); return; }
+  const { gl, at = now } = face; drawn = clock; face.at = now;
+  under.push({ at: now, mark: gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) }); gl?.flush();
+  watchPace(now, now - at);
+}
+
 // ---- one clock ----
 let clock = 0, last = 0, pose = null;
 function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.1, gap / 1000); last = now; clock += dt;
-  const at = player?.position() ?? null, level = mic && !mic.muted ? mic.level() : 0;
+  settle(now, gap);
+  const at = player?.position(Math.max(0, now + seen - performance.now() - READ_AHEAD - Math.min(0, lips))) ?? null, level = mic && !mic.muted ? mic.level() : 0;
   pose = performer.update(clock, dt, { mouth: at ? lipsync.at(at.utt, at.ms) : QUIET_MOUTH, userLevel: level, speaking: Boolean(at), at });
-  if (face) {
-    try { face.it.render(clock, dt, pose); } catch (e) { console.warn("face stopped:", e.message); face.canvas.remove(); face = null; showFace("testweaver", "low", true); }
-  }
+  if (face && under.length < 2) draw(now);
   light(at);
   setMiddle(now, wanted(Boolean(at), level));
   thread(dt, { level: phase === "talking" && online ? level : 0, heard: hearing, broken: phase === "talking" && (!online || !mic || mic.muted), hole });
-  watchPace(now, gap);
 }
 
 // ---- the microphone ----
@@ -399,7 +418,7 @@ const start = () => send({ type: "start", offRecord: offRecord(), memory: agreed
 async function begin(typed = false) {
   if (phase !== "door" || !online) return;
   typedOnly = typed; openedAt = clock; notice(); go("opening");
-  try { player ??= await createPlayer({ onProgress: played }); await player.resume(); }
+  try { player ??= await createPlayer({ onProgress: played }); setLips(lips); await player.resume(); }
   catch (e) { player = null; notice(`There is no sound (${e.message}). The words still appear here.`); }
   if (!typed) try { await openEars(); } catch (e) { go("door"); return notice(e.message, { todo: "Type instead", act: () => begin(true) }); }
   if (phase !== "opening") return stopListening(); // it went wrong while the browser was asking
@@ -423,9 +442,24 @@ function fill(select, list, current) {
   select.parentElement.hidden = items.length < 2;
 }
 async function listMicrophones() {
-  const all = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) || []).filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "communications");
+  const devices = await navigator.mediaDevices?.enumerateDevices().catch(() => []) || []; knowSpeaker(devices);
+  const all = devices.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "communications");
   // names only appear once the microphone has been allowed
   $("microphone").replaceChildren(...(all.length ? all.map((d) => new Option(d.label, d.deviceId, false, d.label === mic?.deviceLabel)) : [new Option("The computer's usual one", "")]));
+}
+// Headphones over Bluetooth, a television and Remote Desktop all play later than they tell the browser, and nothing here
+// can measure by how much. So a person sets it, once for each speaker. Above zero the sound is the late one: the mouth
+// and the words wait for it. Below zero the picture is the late one: they go ahead.
+let speaker = null;
+function setLips(ms) {
+  const say = ms ? `${Math.abs(ms)} ms ${ms > 0 ? "later" : "earlier"}` : "as it comes";
+  lips = ms; player?.setLate(Math.max(0, ms)); $("lips").value = ms; $("lips").ariaValueText = $("lips-now").textContent = say; $("lips-for").textContent = speaker ? `Kept for ${speaker}.` : "";
+}
+function knowSpeaker(devices) { // its name is only told once the microphone has been allowed
+  const name = devices.find((d) => d.kind === "audiooutput" && d.deviceId === "default")?.label.replace(/^\S+ - /, "") || "";
+  if (name === speaker) return;
+  const early = name && localStorage.getItem("lips "); if (early) { localStorage.setItem(`lips ${name}`, early); localStorage.removeItem("lips "); } // set before its name was known
+  speaker = name; setLips(Number(localStorage.getItem(`lips ${name}`)) || 0);
 }
 function showTranscript(on) { $("transcript").hidden = !on; document.body.classList.toggle("reading", on); $("show-transcript").setAttribute("aria-expanded", on); if (on) $("transcript").focus(); }
 
@@ -443,6 +477,7 @@ $("show-transcript").onclick = () => showTranscript($("transcript").hidden);
 $("voice").onchange = (e) => { patience = 700; send({ type: "voice", id: e.target.value }); };
 for (const k of FLOW) $(k).onchange = () => send({ type: "flow", ...Object.fromEntries(FLOW.map((f) => [f, $(f).checked])) });
 $("face").onchange = (e) => { send({ type: "face", id: e.target.value }); showFace(e.target.value); };
+$("lips").oninput = (e) => { localStorage.setItem(`lips ${speaker}`, e.target.value); setLips(Number(e.target.value)); };
 $("microphone").onchange = (e) => { localStorage.setItem("microphone", e.target.value); if (mic) retryMic(); };
 navigator.mediaDevices?.addEventListener("devicechange", listMicrophones);
 addEventListener("keydown", (e) => {

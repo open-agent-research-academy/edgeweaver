@@ -17,15 +17,15 @@ export async function createPlayer({ onProgress } = {}) {
   const open = new Set();      // utterances given to the worklet and not played out
   const dropped = new Map();   // stopped utterances, and when a chunk of theirs last came
   const marks = [{ at: 0 }];   // where the voice starts, breaks and ends, in context time; the first has been heard
-  let beat = "";
+  let beat = "", late = 0;     // late: ms the sound takes beyond what the device admits to
 
   // the context time that is leaving the speaker, not the one being rendered: the difference is the output latency
   const heard = () => {
     const { contextTime, performanceTime } = context.getOutputTimestamp();
-    return Math.min(context.currentTime, contextTime + (performance.now() - performanceTime) / 1000);
+    return Math.min(context.currentTime, contextTime + (performance.now() - performanceTime) / 1000) - late / 1000;
   };
-  const position = () => {
-    const now = heard(), mark = marks.findLast((m) => m.at <= now);
+  const position = (ahead = 0) => { // ms from now: what is drawn now is seen later
+    const now = heard() + ahead / 1000, mark = marks.findLast((m) => m.at <= now);
     return mark?.what === "on" ? { utt: mark.utt, ms: mark.ms + (now - mark.at) * 1000 } : null;
   };
 
@@ -60,6 +60,7 @@ export async function createPlayer({ onProgress } = {}) {
     trim(utt, ms) { tell({ do: "trim", utt, ms }); },
     duck(on) { tell({ do: "duck", on }); },
     setVolume(v) { tell({ do: "setVolume", v }); },
+    setLate(ms) { late = ms; },
     close: () => context.close(),
   };
 }

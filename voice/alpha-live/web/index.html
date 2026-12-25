@@ -78,6 +78,9 @@
   <label>Voice <select id="voice"></select></label>
   <label hidden>Face <select id="face"></select></label>
   <label>Microphone <select id="microphone"></select></label>
+  <label><span>Lips <span id="lips-now"></span></span> <input id="lips" type="range" min="-200" max="600" step="10" value="0" list="lips-none" aria-describedby="lips-how"></label>
+  <datalist id="lips-none"><option value="0"></datalist>
+  <p id="lips-how">If the mouth moves before you hear it, slide right. If it moves after, slide left. <span id="lips-for"></span></p>
   <label class="tick"><input id="together" type="checkbox"> Talk and listen at the same time</label>
   <label class="tick"><input id="murmurs" type="checkbox"> Small sounds like “mm” and “hmm”, from the next talk on</label>
   <label class="tick" hidden><input id="live" type="checkbox"> To compare: OpenAI’s live model does the talking, from the next talk on</label>

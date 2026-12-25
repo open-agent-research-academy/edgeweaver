@@ -65,7 +65,7 @@ const refused = new Set();
 async function openMouth() {
   const usual = env.EW_LIVE_VOICE || settings.voice;
   if (usual && !refused.size) try { return await createMouth({ env, voice: usual, engine: env.EW_LIVE_VOICE_ENGINE }); } catch (e) { say(`the chosen voice cannot speak now: ${e.message}`); }
-  for (const engine of new Set([env.EW_LIVE_VOICE_ENGINE, env.OPENAI_API_KEY && "openai", "deepgram", "cartesia", "elevenlabs"].filter((e) => e && !refused.has(e)))) {
+  for (const engine of new Set([env.EW_LIVE_VOICE_ENGINE, env.OPENAI_API_KEY && "openai", "flux", "deepgram", "cartesia", "elevenlabs"].filter((e) => e && !refused.has(e)))) {
     try { return await createMouth({ env, engine }); } catch (e) { refused.add(engine); say(`no voice from ${engine}: ${e.message}`); }
   }
   refused.clear(); // none of them answers: that is the line, not the services, so the next reply tries again
