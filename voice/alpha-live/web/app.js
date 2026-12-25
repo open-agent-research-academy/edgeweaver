@@ -107,7 +107,7 @@ const on = {
     const u = utts.get(m.utt); if (!u || u.closed) return;
     patience = 1500; // this voice does give times
     for (const w of m.words) if (!u.timed.some((t) => Math.abs(t.s - w.s) < 2 && t.w === w.w)) u.timed.push(w); // batches may repeat themselves
-    setTimes(u); lipsync.words(m.utt, m.words);
+    setTimes(u);
   },
   "say-end"(m) { const u = utts.get(m.utt); if (m.utt > dead) player?.end(m.utt); if (u && !u.sound) showRest(u); },
   stop() { hush(); },
@@ -200,7 +200,7 @@ function say({ utt, turn, lane, text }) {
   const line = make("p");
   for (const w of text.trim().split(/\s+/)) { const node = make("span", "", w); line.append(node, " "); u.words.push({ text: w, node, line, at: null, guess: u.chars * 70 }); }
   u.chars += text.length + 1;
-  setTimes(u);
+  setTimes(u); lipsync.say(utt, text);
 }
 
 // match the voice's words to the written ones; it may split a number or a dash its own way
