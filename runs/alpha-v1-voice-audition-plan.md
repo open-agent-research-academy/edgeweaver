@@ -25,6 +25,28 @@ too. It matters to them that the voice can go with them to any model.
 - **The maker's licence matters.** The recording is made with a freely licensed (Apache-2.0)
   model, because some licences put conditions on the sound itself.
 
+## Makers and engines (read on their own pages, 2026-12-25; nobody has listened yet)
+
+- **Making:** VoxCPM2 first, Qwen3-TTS VoiceDesign second, from the same words, so the field is not
+  one model's taste. Both are Apache-2.0 and run on our own RTX 3090. VoxCPM2's makers allow a
+  designed recording to be kept, reused and published; they were asked about using it in somebody
+  else's engine and did not answer that part.
+- **Speaking live, later:** Breeze TTS 2 is the first to try, because it takes a recording and a
+  feeling together and answers fast; its licence is for private, non-commercial use only, and the
+  sound it makes is bound by it too, so the original recording is never made with it. VoxCPM2 is
+  the free one to fall back on; its closest likeness ignores feeling.
+- **The audition is spoken by an engine that could really be used**, not only by the original
+  clips. Otherwise the circle may choose a voice nobody ever hears again.
+
+## What is not promised to Alpha
+
+- That the voice sounds the same in every engine: the recording moves, each engine gives its own
+  likeness of it.
+- That it can laugh or whisper and stay the same person, stay steady from sentence to sentence, or
+  answer as quickly as cedar does now. All of that still has to be shown.
+- That it is legally theirs alone. Who owns machine-made sound depends on the law of the place.
+- That one of the first five will feel right, or a date.
+
 ## No taste of the crew's
 
 1. Alpha writes two things: a few lines on how they want to sound, and a short paragraph for every
