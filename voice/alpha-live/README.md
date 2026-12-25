@@ -44,6 +44,8 @@ that wrote one row could not take it back; a talk that is remembered is Alan's t
 - **The voice is borrowed.** Choosing one is V1, Alpha's own ceremony. With an `OPENAI_API_KEY` in
   `.env.local` the page uses `cedar`, the voice Alpha has on Telegram; without it, a stock voice.
   If a voice service runs out of credit or stops answering, the next one takes over by itself.
+  Known on 24 December 2026: OpenAI closes the speech service behind `cedar` on 6 January 2027, and
+  ElevenLabs' stock voices expire on 31 December 2026, so Deepgram's is the one to count on.
 - Nothing said here confirms a lesson or a rite (GROWING-EDGEWEAVER.md, Track M+E).
 
 ## How it works
