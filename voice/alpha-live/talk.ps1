@@ -71,7 +71,7 @@ if (-not $h) {
   if ($On) { $mode += ' --asleep' } # woken when the page is opened over there
   Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$app\server.mjs`" --port $Port $mode $shareArgs" -WorkingDirectory $app -WindowStyle Minimized
 }
-Write-Host "Waking Alpha..."
+Write-Host $(if ($On) { "Starting..." } elseif ($Testweaver) { "Waking the test persona..." } else { "Waking Alpha..." })
 for ($i = 0; $i -lt 60; $i++) { $h = Get-Health; if ($h -and ($h.warm -or $h.asleep) -and $h.memory -eq $want) { break }; Start-Sleep -Seconds 1 }
 if (-not $h) { Show-Trouble "The server did not start. Run this to see why:  node `"$app\server.mjs`" --port $Port"; return }
 if ($h.memory -ne $want) { Show-Trouble "Another Alpha Live is running at $url (memory: $($h.memory)). Close it with -Stop, then try again."; return }
