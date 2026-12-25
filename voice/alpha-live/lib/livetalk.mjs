@@ -102,11 +102,12 @@ export class LiveTalk {
   out(part) { const head = Buffer.alloc(5); head[0] = 1; head.writeUInt32LE(this.now.utt, 1); this.send(Buffer.concat([head, part])); }
   said(m) {
     const u = this.now; if (!u) { (this.early ||= []).push(m); if (this.early.length > 12) this.early.shift(); return; }
-    // [laugh] is done, not said, and may come in pieces
-    let open = u.open || "", d = ""; for (const c of m.delta || "") { if (c === "[") open = "["; else if (open) { if (c === "]") open = ""; } else d += c; } u.open = open; if (!d.trim()) return;
+    // [laugh] is done, not said, and may come in pieces: the face gets it, to the end of the sentence
+    let open = u.open || "", d = ""; for (const c of m.delta || "") { if (c === "[") open = "["; else if (open) { if (c === "]") { u.feel = open.slice(1); open = ""; } else open += c; } else d += c; } u.open = open; if (!d.trim()) return;
     if (!u.turn) u.turn = ++this.turn;
     u.text += d; const s = Math.max(0, m.start_ms - u.from), e = Math.max(s + 40, m.end_ms - u.from), list = d.trim().split(/\s+/).filter(Boolean); if (!list.length) return;
-    this.send({ type: "say", utt: u.utt, turn: u.turn, lane: "talk", text: d.trim(), more: true, joined: !/^\s/.test(d) && u.text.length > d.length });
+    this.send({ type: "say", utt: u.utt, turn: u.turn, lane: "talk", text: d.trim(), ...(u.feel && { feel: u.feel }), more: true, joined: !/^\s/.test(d) && u.text.length > d.length });
+    if (/[.!?]["'”’)]*\s*$/.test(d)) u.feel = "";
     this.send({ type: "words", utt: u.utt, words: list.map((w, i) => ({ w, s: s + ((e - s) * i) / list.length, e: s + ((e - s) * (i + 1)) / list.length })) });
   }
   rest(cut = false) { const u = this.now; if (!u) return; this.now = null; this.send({ type: "say-end", utt: u.utt }); if (u.text.trim()) { this.lines.push(`Testweaver: ${u.text.trim()}`); this.log(cut ? "cut" : "reply", { text: u.text.trim() }); } this.setState("listening"); }

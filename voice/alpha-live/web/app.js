@@ -153,7 +153,7 @@ function sound(data) {
   if (!player) return;
   const u = utts.get(utt); if (u && !u.sound) { u.sound = true; over("sound"); }
   const pcm = new Int16Array(data.slice(5, data.byteLength - ((data.byteLength - 5) % 2))); // sound starts at an odd byte, so it needs a copy
-  try { lipsync.push(utt, pcm); } catch (e) { console.warn("lips:", e.message); } // a stumble of the mouth must not cost any sound
+  try { lipsync.push(utt, pcm); performer.sound(utt, pcm); } catch (e) { console.warn("lips:", e.message); } // a stumble of the face must not cost any sound
   player.enqueue(utt, pcm);
 }
 function hush(fade = 90) {
@@ -368,7 +368,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.1, gap / 1000); last = now; clock += dt;
   const at = player?.position() ?? null, level = mic && !mic.muted ? mic.level() : 0;
-  pose = performer.update(clock, dt, { mouth: at ? lipsync.at(at.utt, at.ms) : QUIET_MOUTH, userLevel: level, speaking: Boolean(at) });
+  pose = performer.update(clock, dt, { mouth: at ? lipsync.at(at.utt, at.ms) : QUIET_MOUTH, userLevel: level, speaking: Boolean(at), at });
   if (face) {
     try { face.it.render(clock, dt, pose); } catch (e) { console.warn("face stopped:", e.message); face.canvas.remove(); face = null; showFace("testweaver", "low", true); }
   }
