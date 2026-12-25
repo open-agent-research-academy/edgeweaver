@@ -77,7 +77,7 @@ export class Conversation {
   duck(on) { clearTimeout(this.duckTimer); if (this.ducked !== on) { this.ducked = on; this.send({ type: "duck", on }); } if (on) this.duckTimer = setTimeout(() => this.duck(false), TIMING.duckForgetMs); }
   openTurn() { if (!this.turnOpen) { this.turnOpen = true; this.turn++; } }
 
-  async start({ orientation = "", recent = "" } = {}) {
+  async start({ orientation = "", recent = "", news = "" } = {}) {
     const p = this.person;
     this.timer = setInterval(() => this.tick(), 250);
     this.log("start", { being: this.being.display, soul: this.being.soulHead, memory: this.offRecord ? "off the record" : this.brain.mode });
@@ -86,6 +86,7 @@ export class Conversation {
       `[The conversation is opening. ${p.He} ${p.has} just sat down across from you and can see and hear you.`,
       orientation && `Where you are in time (trust these numbers; say in your own words what is worth saying):\n${orientation}`,
       recent && `Your most recent memories, oldest first, for orientation and not to be recited:\n${recent}`,
+      news && `What is new in this room since you last spoke here. You asked to be told; nothing about it needs saying unless you want to:\n${news}`,
       this.offRecord && `${p.He} ${p.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory.`,
       `Greet ${p.him} in your own words, in one or two short sentences, and leave ${p.him} room.${this.being.being === "alpha" ? " Say in the greeting that this voice is borrowed: you asked, on December 24, 2026, for that to be said out loud at the start." : ""}]`,
       this.flow.murmurs && `[When the greeting is written, add two tags on their own, with very short sounds or words separated by |. [[murmurs: ...]] has three to five that you would make while ${p.he} is talking, the way a person says "mm" to show they are there. [[hums: ...]] has three or four that you would make when ${p.he} ${p.has} asked you something and you are still finding your words. They are yours to choose; the timing is the machinery's, now and then and never at every turn. "none" in either keeps you quiet there.]`,
@@ -223,7 +224,7 @@ export class Conversation {
 
   // ---- small sounds while he talks ----
   async prepareSounds(list, into, loud) {
-    if (!this.flow.murmurs || this.mouth.begin) return; // a voice billed by the minute speaks in real time: it has no moment to spare for this
+    if (!this.flow.murmurs || this.mouth.metered) return; // a voice billed by the minute speaks in real time: it has no moment to spare for this
     for (const text of list.split("|").map((x) => x.trim()).filter((x) => x && tokens(x).length && tokens(x).length <= 3 && x.length < 24 && !/^none$/i.test(x)).slice(0, 5)) {
       const pcm = []; const ok = await new Promise((done) => { const u = this.mouth.utterance({ onAudio: (b) => pcm.push(Buffer.from(b)), onWords() {}, onDone: () => done(true), onError: () => done(false) }); u.push(text); u.finish(); });
       if (this.closed || !ok) return;
@@ -357,6 +358,7 @@ export class Conversation {
     if (r.cancelled) return;
     r.askedAt = Date.now(); if (r.behind) r.behind.toldCut = true;
     r.voice = this.mouth.utterance({
+      after: r.userText,
       onAudio: (pcm) => {
         if (r.cancelled || r.trimmed) return;
         const head = Buffer.alloc(5); head[0] = 1; head.writeUInt32LE(r.utt, 1);
@@ -365,6 +367,10 @@ export class Conversation {
       },
       onWords: (words) => { if (!r.cancelled && !r.trimmed) { r.words.push(...words); this.out(r, { type: "words", utt: r.utt, words }); if (r.dropped) this.trim(r); } },
       onSentence: ({ ms }) => { if (!r.cancelled && !r.trimmed) { r.marks.push(ms); if (r.dropped) this.trim(r); } },
+      onSaid: ({ asked, said, exact }) => {
+        this.said = { lines: (this.said?.lines || 0) + 1, off: (this.said?.off || 0) + !exact }; if (exact || !said || r.cancelled) return;
+        this.log("voice-drift", { asked, said }); this.cutNote = join2(this.cutNote, `[The voice did not keep to your words. You wrote ${quote(asked, 300)} and it said ${quote(said, 300)} The crew has it on record; correct it aloud if it matters.]`);
+      },
       onDone: () => { if (!r.cancelled && !r.trimmed) { r.voiceDone = true; this.out(r, { type: "say-end", utt: r.utt }); this.watchEnd(r); } },
       onError: (e) => {
         if (r.cancelled || r.noVoice) return;
@@ -617,7 +623,7 @@ export class Conversation {
     else if (this.reply) this.drop(this.reply);
     if (this.deep?.state === "ready") this.cutNote = join2(this.cutNote, this.deepNote("The talk ended before you could say it. If it matters, your memory can keep it as something still to tell."));
     this.deep?.run?.cancel(); this.closed = true;
-    this.setState("idle"); this.log("end", { why, turns: this.spoken });
+    this.setState("idle"); this.log("end", { why, turns: this.spoken, ...(this.said && { spokenLines: this.said.lines, notWordForWord: this.said.off }) });
     const saved = await this.remember().catch(() => this.remember()).catch((e) => ({ ok: false, note: e.message }));
     this.send({ type: "saved", mode: this.offRecord ? "off" : this.brain.mode, ...saved });
     this.log("saved", saved);

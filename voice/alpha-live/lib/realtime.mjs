@@ -10,7 +10,7 @@
 // then whatever else has been written by the time it is needed, in one go, so that the melody runs through it. Where each
 // sentence ends is then found in the pauses of the sound.
 //
-//   const supply = realtimeSupply(key)       the same shape as the supplies in mouth.mjs: warm(voice), take(voice), rest()
+//   const supply = realtimeSupply(key)       the same shape as the supplies in mouth.mjs: warm(voice), take(voice), cool()
 import WebSocket from "ws";
 
 export const MODEL = "gpt-realtime-2.1";
@@ -122,7 +122,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     // word times by letters, at the pace it has been speaking
     function times(text) { let t = 40; return text.split(/\s+/).map((w) => { const s = t, e = s + rate * Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, "").length); t = e + (/[.!?…]$/.test(w) ? 6 * rate : /[,;:]$/.test(w) ? 3 * rate : 8); return { w, s, e }; }); }
 
-    line.say = (text, { feel = "" } = {}) => { waiting.push({ text, feel }); l.opened.then(next, (e) => line.to?.lost(e.message)); };
+    line.say = (sentences) => { waiting.push(...sentences); l.opened.then(next, (e) => line.to?.lost(e.message)); };
     line.after = (text) => { after = String(text || "").replace(/\s+/g, " ").trim().slice(-300); };
     line.finish = () => { finished = true; next(); };
     line.hangUp = () => { gone = true; line.to = null; clearTimeout(timer); now?.cancel(); now = null; };
@@ -133,6 +133,6 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     warm(v) { voice = v; return get(v).opened; },
     take,
     spent: () => spent,
-    rest() { voice = null; link?.close(); link = null; },
+    cool() { voice = null; link?.close(); link = null; },
   };
 }

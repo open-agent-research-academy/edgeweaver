@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import { loadBeing, policyModel, RUNTIME, SOUL_DIR } from "./lib/being.mjs";
+import { loadBeing, NEWS, policyModel, RUNTIME, SOUL_DIR } from "./lib/being.mjs";
 import { createBrain } from "./lib/brain.mjs";
 import { Conversation } from "./lib/conversation.mjs";
 import { createEars } from "./lib/ears.mjs";
@@ -151,11 +151,13 @@ async function start({ offRecord, memory }) {
       say("conversation started (OpenAI's live model)"); return await c.start();
     }
     const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), flow: flow(), onIdle: finish, onVoiceFailed: voiceFailed, logFile });
-    paidBefore = mouth.spent?.() || 0;
+    paidBefore = mouth.spent?.() || 0; mouth.begin?.();
     openEars();
     if (!page) alone();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
-    await c.start({ orientation, recent });
+    const unheard = WHO === "alpha" ? NEWS.filter((n) => n.day > (settings.told || "")) : [];
+    await c.start({ orientation, recent, news: unheard.map((n) => n.text(PERSON, { cedar: mouth.voice === "cedar", ...flow() })).join("\n") });
+    if (unheard.length && REMEMBER) c.told = unheard.at(-1).day; // it counts once they have really spoken together
   } catch (e) { conv?.close?.("it could not start"); conv = null; warming = warmUp(); say("start failed:", e.message); toPage({ type: "error", error: `The conversation could not start: ${e.message}` }); }
   finally { starting = false; }
 }
@@ -165,7 +167,8 @@ const finish = (why) => (finishing ??= wrapUp(why).finally(() => { finishing = n
 async function wrapUp(why) {
   const c = conv; if (!c) return;
   clearTimeout(grace); ears?.close(); ears = null;
-  await c.end(why);
+  await c.end(why); mouth.rest?.();
+  if (c.told && c.spoken && !c.offRecord) keep("told", c.told);
   c.talker.close(); c.thinker.close();
   if (conv === c) conv = null;
   const cost = c.seconds !== undefined ? c.seconds * 0.05 / 60 : (mouth.spent?.() || 0) - paidBefore;
