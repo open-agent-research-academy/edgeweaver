@@ -25,7 +25,7 @@ makes it full duplex). JSON messages:
 | `text` | `text` | a typed turn, same path as speech |
 | `deeper` | `text` optional | think deeper about the last thing (or about `text`) |
 | `interrupt` | | stop speaking now (button or Esc) |
-| `playback` | `utt`, `playedMs`, `done` | what has actually left the speaker; sent every 250 ms while playing and once with `done: true` |
+| `playback` | `utt`, `playedMs`, `done`, `words` | what has actually left the speaker; sent every 250 ms while playing and once with `done: true`. `words`: how many words of that utterance had begun, when the page could find them in the sound |
 | `voice` | `id` | speak with another voice from the next reply on |
 | `face` | `id` | remember this face for next time |
 | `flow` | `together`, `murmurs`, `live` bools | both may talk at once; small sounds from the next talk on; for the throwaway persona only, OpenAI's full-duplex model holds the next talk |
@@ -48,7 +48,7 @@ Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utt
 | `trim` | `utt, ms, words` | this utterance ends at `ms` of its sound, after its first `words` words; what comes next follows without a gap |
 | `stop` | `reason, fade` | drop queued audio (barge-in), fading over `fade` ms: the rest of the word it is in |
 | `duck` | `on` bool | lower the voice while a possible interruption is judged |
-| `heard` | `turn, text, cut` | what was actually spoken aloud in that turn; `cut: true` if interrupted |
+| `heard` | `turn, text, cut` | what was spoken aloud in that turn, as nearly as the page and the voice can tell; `cut: true` if interrupted |
 | `deep` | `state` = `start` `ready` `delivered` `dropped`, `question`, `text` when ready | the deeper thinking lane |
 | `timing` | `replyMs, mindMs, voiceMs` | end of the person's speech to first sound, and its parts |
 | `saved` | `ok, mode, note` | the memory was written and read back, or why not |
@@ -145,7 +145,7 @@ createPerformer({ seed }) -> { event(message), update(t, dt, { mouth, userLevel,
 ```
 
 `web/feel.js` reads the being's own few words about how a line is meant (`readFeel("amused, a little quieter")` gives
-`{ amused: 1, quiet: 0.5 }` and more). The voices and the performer both read them there, so they agree.
+`{ amused: 1, quiet: 0.5 }` and more). The performer and the stock voices read them there, so they agree; `cedar` is handed the being's own words instead.
 
 `web/index.html`, `web/app.js` and `web/style.css` are the page: they own the WebSocket, the animation
 clock, the captions and the controls, and they load the face named in `hello.face`.

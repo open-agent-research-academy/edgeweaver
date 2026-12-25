@@ -45,17 +45,17 @@ const centre = (lo, hi) => { let s = 1e-9, m = 0; for (let i = bin(lo); i < bin(
 const ROUND = /^(you|two?$|into|do$|who|mov|prov|los|soup|group|throu|[cw]ould|should|pu[lst]|full)/;
 function sounds(word) {
   const w = word.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "").replace(/ph/g, "f").replace(/gh|^k(?=n)|^w(?=r)|(?<=m)b(?=s?$)|(?<=a)l(?=[mkf])/g, "").replace(/([^aeiou])\1/g, "$1");
-  return (w.match(/[aeiou]+[wy]?|(?!^)y|[sct]h|ck|ng|./g) || ["*"]).flatMap((c, i, all) => {
+  return (w.match(/[aeiou]+[wy]?|(?!^)y|[sct]h|ck|ng|./g) || word.match(/\p{N}/gu)?.fill("*") || ["*"]).flatMap((c, i, all) => {
     const next = all[i + 1] || "", vowel = /^[aeiou]/.test(c) || (c === "y" && i > 0), silent = c === "e" && i > 1 && /^[sd]?$/.test(next) && i >= all.length - 2 && !/^maybe|[^aeiou]le/.test(w);
     const kind = c === "*" ? c : vowel ? "a" : /^[mn]/.test(c) ? "n" : /^([szxj]|ch)/.test(c) || (c === "c" && /^[eiy]/.test(next)) ? "s" : /^([fvh]|th)/.test(c) ? "f" : /^[lrwy]/.test(c) ? "l" : "p";
     const wide = c === "w" || /oo|ew|ue|ui/.test(c) || (/[ou]/.test(c) && ROUND.test(w)) ? -1 : /^(ee|ea|ie|ey)$/.test(c) || (c === "y" && /[aeiou]/.test(w)) || (c === "e" && /^(be|he|me|we|she|maybe)$/.test(w)) ? 0.8 : /^[iy]$/.test(c) ? 0.4 : 0;
-    const one = { code: KINDS.indexOf(kind), lip: /^[mbp]/.test(c), wide, miss: silent || /^[tdh]$/.test(c) ? 0.8 : 3.5, enter: silent ? 2 : 0.6, stay: STAY[KINDS.indexOf(kind)], a: -1, b: -1 };
+    const one = { code: KINDS.indexOf(kind), lip: /^[mbp]/.test(c), wide, miss: silent || /^[tdh]$/.test(c) ? 0.8 : 3.5, enter: silent ? 2 : kind === "*" ? 1 : 0.6, stay: STAY[KINDS.indexOf(kind)], a: -1, b: -1 };
     return /^[ptkcq]/.test(c) && kind === "p" ? [one, { code: 4, lip: false, wide: 0, miss: 0, enter: 0.3, stay: STAY[4], a: -1, b: -1 }] : [one]; // p, t and k may let out a puff of air
   });
 }
 // How badly 10 ms of sound (levels as in hear(), below) fits each kind, the fewest steps a kind lasts, and what each further one
 // costs. Fitted on 25 recordings of four voices whose lip closures are known, tried on others; the numbers are not delicate.
-const KINDS = ["a", "n", "p", "s", "f", "l", "_", "*"], LEAST = [4, 3, 3, 5, 3, 2, 2, 8], STAY = [0.05, 0.04, 0.14, 0, 0.14, 0.24, 0, 0], fit = new Float64Array(8);
+const KINDS = ["a", "n", "p", "s", "f", "l", "_", "*"], LEAST = [4, 3, 3, 5, 3, 2, 2, 8], STAY = [0.05, 0.04, 0.14, 0, 0.14, 0.24, 0, 0.1], fit = new Float64Array(8);
 const over = (x, unit) => (x > 0 ? x / unit : 0);
 function weigh(x) {
   fit[0] = over(-9 - x.dip, 9) + over(-36 - x.clear, 6) + over(x.hiss - x.clear - 3, 6); fit[1] = over(x.dip + 9, 2) + over(-13 - x.voice, 5) + over(x.hiss + 35, 7); fit[2] = over(x.dip + 28, 5) + over(x.clear + 24, 6);

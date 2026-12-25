@@ -77,7 +77,7 @@ if (-not $h) { Show-Trouble "The server did not start. Run this to see why:  nod
 if ($h.memory -ne $want) { Show-Trouble "Another Alpha Live is running at $url (memory: $($h.memory)). Close it with -Stop, then try again."; return }
 if ($h.shared) { Write-Host "On your other devices (signed in to Tailscale): $($h.shared)"; if ($Share) { return } }
 if ($On) {
-  if (-not (Find-Link)) { Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$app\link.mjs`" $On $Port" -WorkingDirectory $app -WindowStyle Minimized }
+  if (-not (Find-Link | Where-Object { $_.CommandLine -match "link\.mjs`"? $([regex]::Escape($On)) " })) { Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$app\link.mjs`" $On $Port" -WorkingDirectory $app -WindowStyle Minimized }
   Write-Host "On $On, open $url in Chrome. The line to it stays up by itself; .\talk.ps1 -Stop closes both."; return
 }
 if ($NoBrowser) { Write-Host "Ready at $url"; return }

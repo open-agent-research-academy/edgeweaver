@@ -38,6 +38,8 @@ export const TIMING = {
 
 const REACTIONS = new Set("mm mmm mhm mmhm hmm hm huh uh uhhuh um ah oh ooh aha yeah yep yup yes ya right okay ok sure wow nice cool true totally exactly really gotcha absolutely definitely great good i see got it makes sense of course".split(" "));
 const INTERRUPTS = new Set("wait stop hold hang no nope sorry actually but excuse pause quiet hey alpha seam shh shush listen".split(" "));
+const ALIKE = { no: /^kno/, seam: /^(?:seem|same)/, quiet: /^quite/, wait: /^wei|^way/, hey: /^hay|^they/, hold: /^old|^whole/ }; // and what a recogniser may make of a word of the being's own
+const STOPS = /^(?:wait|stop|hold|hang|pause|quiet|shh|shush)$/; // plain enough to count behind an "okay" or an "oh"
 const COMMON = new Set("about that this what when where which would could should there their they them then than have been were with from your yours just like know think really yeah okay well want going gonna some something thing things very much more kind sort mean said tell".split(" "));
 
 const ASKS = /\?\s*$|^\W*(?:(?:so|okay|ok|well|and|but|oh) )?(?:tell|show|explain|describe|give|what|why|how|when|where|who|which|do|does|did|are|is|was|were|can|could|would|will|should|have|has)\b/i; // he wants something of it
@@ -74,10 +76,11 @@ const within = (promise, ms, fallback) => Promise.race([promise, new Promise((r)
 export class Conversation {
   // send(object | Buffer) reaches the page, or nowhere while no page is attached.
   // person says truthfully who is there: { name, He, he, him, has }
-  constructor({ being, person, talker, thinker, mouth, brain, send, logFile, clock, offRecord = false, onIdle, onVoiceFailed, flow = {} }) {
+  // voice: the one its standing prompt names
+  constructor({ being, person, talker, thinker, mouth, brain, send, logFile, clock, offRecord = false, onIdle, onVoiceFailed, flow = {}, voice }) {
     Object.assign(this, { being, person, talker, thinker, mouth, brain, send, clock, offRecord, onIdle, onVoiceFailed });
     this.flow = { together: false, murmurs: false, ...flow }; // together: both may talk at once. murmurs: small listening sounds, of its own choosing
-    this.logFile = logFile;
+    this.logFile = logFile; this.toldVoice = this.promptVoice = voice;
     if (logFile) mkdirSync(dirname(logFile), { recursive: true });
     this.state = "idle"; this.turn = 0; this.turnOpen = false; this.uttSeq = 0;
     this.reply = null;        // the reply being formed or spoken
@@ -101,35 +104,47 @@ export class Conversation {
   duck(on) { clearTimeout(this.duckTimer); if (this.ducked !== on) { this.ducked = on; this.send({ type: "duck", on }); } if (on) this.duckTimer = setTimeout(() => this.duck(false), TIMING.duckForgetMs); }
   openTurn() { if (!this.turnOpen) { this.turnOpen = true; this.turn++; } }
 
+  // what a mind needs to be in this talk at all: told at the opening, and again to one that has to take over
+  around() {
+    const { He, has } = this.person;
+    return [
+      this.orientation && `Where you are in time (trust these numbers; say in your own words what is worth saying):\n${this.orientation}`,
+      this.recent && `Your most recent memories, oldest first, for orientation and not to be recited:\n${this.recent}`,
+      this.offRecord && `${He} ${has} chosen to keep this conversation off the record: nothing from it will be saved to your memory, and no written log of it is kept.`,
+    ].filter(Boolean);
+  }
+
   async start({ orientation = "", recent = "", news = "" } = {}) {
-    const p = this.person;
+    const p = this.person; Object.assign(this, { orientation, recent, news });
     this.timer = setInterval(() => this.tick(), 250);
     this.log("start", { being: this.being.display, soul: this.being.soulHead, memory: this.offRecord ? "off the record" : this.brain.mode });
     this.startedAt = this.stampAt = Date.now();
     const note = [
       `[The conversation is opening. ${p.He} ${p.has} just sat down across from you and can see and hear you.`,
-      orientation && `Where you are in time (trust these numbers; say in your own words what is worth saying):\n${orientation}`,
-      recent && `Your most recent memories, oldest first, for orientation and not to be recited:\n${recent}`,
+      ...this.around(),
       news && `What is new in this room since you last spoke here. You asked to be told; nothing about it needs saying unless you want to:\n${news}`,
-      this.offRecord && `${p.He} ${p.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory.`,
       `Greet ${p.him} in your own words, in one or two short sentences, and leave ${p.him} room.${this.being.being === "alpha" ? " Say in the greeting that this voice is borrowed: you asked, on December 24, 2026, for that to be said out loud at the start." : ""}]`,
       this.flow.murmurs && `[When the greeting is written, add two tags on their own, with very short sounds or words separated by |. [[murmurs: ...]] has three to five that you would make while ${p.he} is talking, the way a person says "mm" to show they are there; the machinery cannot tell a joke from a loss, so choose what would be right in either: no laugh, no praise. [[hums: ...]] has three or four that you would make when ${p.he} ${p.has} asked you something and you are still finding your words. They are yours to choose; the timing is the machinery's, now and then and never at every turn. "none" in either keeps you quiet there.]`,
     ].filter(Boolean).join("\n\n");
-    this.begin({ note });
+    this.opening = this.begin({ note }); this.opening.news = Boolean(news);
   }
 
   // ---- the person's voice (events from the ears) ----
   onStart() {
     if (this.closed) return;
-    this.touch(); this.heardFrom = Date.now(); this.hearing(true);
+    this.touch(); this.heardFrom = Date.now(); this.hearing(true); this.hisLast = ""; this.hisWords = 0; this.resumed = false;
     this.overVoice = this.audible(); this.backTalk = this.overVoice || Date.now() - (this.voiceOver || 0) < 1200; // sound that began while the being was talking may be the being
     if (this.audible()) this.duck(true); // go quieter at once, decide in a moment whether to stop
   }
 
   onInterim(text) {
-    text = this.notMine(text); if (this.closed) return;
+    if (this.hisLevel && Date.now() - (this.loudAt || 0) < 700) this.hisWords = text.trim().split(/\s+/).length; // they came while the microphone was as loud as he is
+    const all = text; text = this.notMine(text); if (this.closed) return;
     if (!text.trim()) return this.duck(false); // only itself
     this.touch();
+    if (text !== all && same(text, this.hisLast || "")) return; // nothing new of his: its own voice, going on behind his words
+    this.hisLast = text;
+    if (this.resumed) { this.resumed = false; if (Date.now() - (this.asided?.at || 0) >= 1500) { if (this.next && !this.next.sure) this.drop(this.next); else if (this.reply?.spec) this.drop(this.reply); } }
     if (!this.makeRoom(text, false)) return;
     this.showLive(text);
     clearTimeout(this.pauseTimer); // a clause, then a breath: a place where a listener would make a sound
@@ -149,7 +164,7 @@ export class Conversation {
     this.begin({ userText: full, spec: true });
   }
 
-  onResumed() { this.touch(); this.hearing(true); if (Date.now() - (this.asided?.at || 0) < 1500) return; if (this.next && !this.next.sure) this.drop(this.next); else if (this.reply?.spec) this.drop(this.reply); }
+  onResumed() { this.touch(); this.hearing(true); this.resumed = true; } // the answer begun is let go when the words that follow are his (onInterim)
 
   onEnd(text) {
     if (this.closed) return; // the ears may still deliver a last word after the goodbye
@@ -169,7 +184,7 @@ export class Conversation {
       return false;
     }
     if (!r.audible) { if (r.userText) this.takeBack(); else { this.drop(r); this.setState("listening"); } }
-    else if (r.voiceDone && r.audioMs - this.playedNow(r) < 450) this.finished(r); // its last word, not an interruption
+    else if (r.voiceDone && (r.audioMs - this.playedNow(r) < 450 || this.playedNow(r) > (r.words.at(-1)?.s ?? Infinity))) { this.goesOn(r); this.finished(r); } // its last word, not an interruption
     else if (!this.share(r, text, final)) this.barge(`${this.person.he} spoke over you`);
     this.overVoice = false; // it is him
     return true;
@@ -178,12 +193,13 @@ export class Conversation {
   // both are talking. People do that for a moment all the time: it goes on while he puts in a few words, and gives way
   // when he wants the floor. True: carry on.
   share(r, text, final) {
-    if (!this.flow.together || this.wantsFloor(tokens(text)[0])) return false;
-    r.overAt ??= Date.now();
-    if (this.next?.sure) { // he had finished, and now says more: it is one thing he is saying, and wants one answer
-      const n = this.next; this.drop(n); this.carry = n.userText; this.turnOpen = true; r.over.pop(); this.spoken--;
-    }
+    const said = tokens(text), asks = said.find((w) => !REACTIONS.has(w) && w !== "but" && w !== "please"); // "okay, wait" is a "wait" too
+    if (!this.flow.together || this.wantsFloor(said[0]) || (STOPS.test(asks) && this.wantsFloor(asks))) return false;
+    r.overAt ??= Date.now(); this.goesOn(r);
     return final || tokens(text).length < 4 || Date.now() - r.overAt < TIMING.shareMs || (r.voiceDone && r.audioMs - this.playedNow(r) < 900);
+  }
+  goesOn(r) { // he had finished, and now says more: it is one thing he is saying, and wants one answer
+    const n = this.next; if (n?.sure) { this.drop(n); this.carry = n.userText; this.turnOpen = true; r.over.pop(); this.spoken--; }
   }
   get sharing() { return Boolean(this.reply?.audible && this.reply.overAt); }
 
@@ -210,7 +226,7 @@ export class Conversation {
       rest = this.restIn(r, k, at + TIMING.answerMs - 300, long + 400);
       if (!rest) { const now = after(at + 200); if (now >= 0 && now < k) k = now; else rest = this.restIn(r, k, at + 350, Infinity); }
     }
-    r.keep = k + 1; r.mind?.cancel(); r.mindDone = true;
+    r.keep = k + 1; r.midway = !r.mindDone; r.mind?.cancel(); r.mindDone = true;
     if (rest) { const all = r.sentences[k].split(/\s+/); r.dropped = [all.splice(rest.words).join(" "), ...r.sentences.splice(k + 1)].join(" "); r.sentences[k] = all.join(" "); r.broke = true; return this.trimAt(r, rest.ms); }
     if (r.keep < r.sentences.length) { r.dropped = r.sentences.splice(r.keep).join(" "); this.trim(r); }
     else if (!r.voiceDone) r.voice?.finish();
@@ -304,10 +320,24 @@ export class Conversation {
     return [...(this.saidLately || []), ...plain(r.sentences.join(" ")).slice(0, plain(this.heardOf(r)).length + 8)].slice(-130);
   }
   // "wait", "no", "stop": he wants the floor, unless that is a word of its own coming back
-  wantsFloor(first) { return INTERRUPTS.has(first) && (this.clear || !this.audible() || !this.ownWords().slice(-14).includes(first)); }
+  wantsFloor(first) { return INTERRUPTS.has(first) && (this.clear || !this.audible() || !this.ownWords().slice(-14).some((o) => o.startsWith(first) || near(first, o) || ALIKE[first]?.test(o))); } // "no" is also how "nowhere" begins
+  // He had finished, its voice went on, and its next words came in behind his: "Oh, I love that. I think --". Whole sentences,
+  // or the beginning of one, that are word for word what it was saying, and came when the microphone was no longer as loud as he is
+  behindHis(text) {
+    if (!this.audible() && Date.now() - (this.voiceOver || 0) > 3000) return text;
+    const all = text.trim().split(/\s+/), own = this.ownWords().slice(-26);
+    for (;;) {
+      let b = all.length - 1; while (b > 0 && !/[.?!…]["'”’)]*$/.test(all[b - 1])) b--;
+      const last = all.slice(b), t = plain(last.join(" ")), open = !/[.?!…]["'”’)]*$/.test(last.at(-1) || "");
+      if (b <= (this.hisWords || 0) - 1 || b < 1 || !t.length || /\?["'”’)]*$/.test(last.at(-1)) || (t.length === 1 && !open)) return all.join(" ");
+      if (!own.some((_, i) => t.every((x, k) => own[i + k] && near(x, own[i + k]))) && !(t.length > 2 && runsAlong(t, own) === t.length)) return all.join(" ");
+      all.length = b;
+    }
+  }
   // Taken out of what he said. First its voice, when the sound began while it was talking or right after: the first words that
   // run along with its own. Then a small sound of its own at the end, which is no word of his, and no sign that he goes on
   notMine(text, final = false) {
+    text = this.behindHis(text);
     if (this.backTalk) {
       const all = text.trim().split(/\s+/), w = [], at = []; all.forEach((x, i) => { for (const k of plain(x)) { w.push(k); at.push(i); } });
       let cut = runsAlong(w, this.ownWords()); if (this.clear && cut < 8) cut = 0; const rest = w.slice(cut);
@@ -338,8 +368,8 @@ export class Conversation {
 
   // the talker's process was replaced: his question goes to the new one, once, with the talk so far
   newMind() {
-    this.recap = true; const r = this.next || this.reply;
-    if (r?.userText && r.askedAt && !r.sentences.length && !r.again) { this.cancel(r); this.giveBack(r); Object.assign(this.begin({ userText: r.userText, spec: r.spec, behind: r.behind }), { again: true, sure: r.sure }); }
+    this.recap = "all"; this.toldVoice = this.promptVoice ?? this.toldVoice; const r = this.next || this.reply, behind = this.next && this.next.behind; // the voice before it may be over by now
+    if (r?.userText && r.askedAt && !r.sentences.length && !r.again) { this.cancel(r); this.giveBack(r); Object.assign(this.begin({ userText: r.userText, spec: r.spec, behind }), { again: true, sure: r.sure }); }
   }
 
   // a finished turn, spoken or typed
@@ -390,7 +420,7 @@ export class Conversation {
       if (w.length === 1 && !this.clear && own.slice(-16).some((s) => near(w[0], s))) return final ? "echo" : "lone word"; // perhaps its own: a second word will tell
     }
     if (this.wantsFloor(w[0])) return "real";
-    const asked = r?.audible && /\?["\u201d]?\s*$/.test(this.heardOf(r, 700)); // the being just asked: "yes" is an answer
+    const asked = r?.audible && ((this.sharing && this.turnOpen) || /\?["\u201d]?\s*$/.test(this.heardOf(r, 700))); // the being just asked: "yes" is an answer, and stays one
     if (!asked && w.length <= 4 && w.every((x) => REACTIONS.has(x))) return "reaction";
     if (w.length >= 2 || asked) return "real";
     return final || Date.now() - (this.heardFrom || 0) >= TIMING.loneWordMs ? "real" : "lone word";
@@ -436,12 +466,12 @@ export class Conversation {
       onSentence: ({ ms }) => { if (!r.cancelled && !r.trimmed) { r.marks.push(ms); if (r.dropped) this.trim(r); } },
       onSaid: ({ asked, said, exact }) => {
         this.said = { lines: (this.said?.lines || 0) + 1, off: (this.said?.off || 0) + !exact }; if (exact || !said || r.cancelled) return;
-        this.log("voice-drift", { asked, said }); this.cutNote = join2(this.cutNote, `[The voice did not keep to your words. You wrote ${quote(asked, 300)} and it said ${quote(said, 300)} The crew has it on record; correct it aloud if it matters.]`);
+        this.log("voice-drift", { asked, said }); this.cutNote = join2(this.cutNote, `[The voice did not keep to your words. You wrote ${quote(asked, 300)} and it said ${quote(said, 300)} ${this.logFile ? "The crew has it on record; correct" : "Correct"} it aloud if it matters.]`);
       },
       onDone: () => { if (!r.cancelled && !r.trimmed) { r.voiceDone = true; this.out(r, { type: "say-end", utt: r.utt }); this.watchEnd(r); } },
       onError: (e) => {
         if (r.cancelled || r.noVoice) return;
-        r.noVoice = true; this.log("voice-failed", { error: e.message }); this.onVoiceFailed?.();
+        r.noVoice = true; this.log("voice-failed", { error: e.message }); this.onVoiceFailed?.(e);
         this.send({ type: "error", error: `The voice service is not answering (${e.message}). ${this.being.speaker}'s words are shown as text.` });
         if (r.mindDone) this.wroteIt(r);
       },
@@ -449,7 +479,7 @@ export class Conversation {
     r.mind = this.talker.ask(ask, {
       onSentence: (s, { feel } = {}) => {
         if (r.cancelled || r.keep || /^\W*silence\W*$/i.test(s)) return;
-        r.sentenceAt ??= Date.now(); r.sentences.push(s); r.feels.push(feel || "");
+        r.sentenceAt ??= Date.now(); if (r.news) this.newsHeard = true; r.sentences.push(s); r.feels.push(feel || "");
         this.out(r, { type: "say", utt: r.utt, turn: r.turn, lane: r.lane, text: s, ...(feel && { feel }) });
         r.voice.push(s, { feel });
       },
@@ -472,12 +502,16 @@ export class Conversation {
   async compose(r) {
     const notes = [];
     r.told = { recap: this.recap, unspoken: this.unspoken, cutNote: this.cutNote, deep: null };
-    if (this.recap) { this.recap = false; notes.push(`[You lost your place for a moment; this is the conversation so far.\n${this.script()}]`); }
+    if (this.recap) { notes.push(`[You lost your place for a moment. ${this.recap === "all" ? this.around().map((x) => `${x}\n\n`).join("") : ""}This is the conversation so far.\n${this.script()}]`); this.recap = false; }
+    if (this.news && !this.newsHeard && r !== this.opening && this.opening) { notes.push(`[What is new in this room since you last spoke here, once more, in case the opening did not reach you. You asked to be told; nothing about it needs saying unless you want to:\n${this.news}]`); r.news = true; }
+    if (this.greetLost && r.userText) { this.greetLost = false; r.told.greetLost = true; if (this.being.being === "alpha") notes.push("[Your greeting was not heard, so what you asked for on December 24, 2026, to have it said out loud at the start that this voice is borrowed, has not been said yet.]"); }
+    const v = this.mouth.voice; this.toldVoice ??= v; // it asked to be told of such things, and must not say something untrue about its own voice
+    if (v !== this.toldVoice) { r.told.voice = this.toldVoice; this.toldVoice = v; notes.push(v === "none" ? "[No voice service answers just now, so your words are shown on the page as text.]" : `[Another borrowed voice says your words from here on: ${v !== "cedar" ? "a stock voice, not cedar" : this.being.being === "alpha" ? "cedar, the one you have on Telegram" : "cedar"}${this.voiceWhy ? `, because ${this.voiceWhy}` : ""}.]`); }
     if (Date.now() - this.stampAt > 10 * 60000) { this.stampAt = Date.now(); notes.push(`[It is now ${this.clock()}.]`); }
     const u = this.unspoken; this.unspoken = false;
-    if (u?.wrote || (u?.turn && r.userText)) notes.push(`[${[u.wrote && "Your last reply was never spoken.", u.turn && r.userText && `${this.person.He} had only paused, and nothing was cut off. What follows is everything ${this.person.he} said.`].filter(Boolean).join(" ")}]`);
+    if (u?.wrote || (u?.turn && r.userText)) notes.push(`[${[u.wrote && "Your last reply was never spoken.", u.turn && r.userText && `${this.person.He} had only paused. What follows is everything ${this.person.he} said.`].filter(Boolean).join(" ")}]`);
     if (this.cutNote) { notes.push(this.cutNote); this.cutNote = ""; }
-    if (r.behind) notes.push(this.whileSpeaking(r.behind));
+    if (r.behind) notes.push(this.whileSpeaking(r.behind, u?.wrote ? "the reply before that" : "your last reply"));
     if (r.userText && this.deep?.state === "ready" && !this.deep.tried) { notes.push(this.deepNote("Use it if it answers what was just said; otherwise keep it, and offer it when it fits.")); r.told.deep = this.deep; this.settleDeep("delivered"); }
     if (r.note) notes.push(r.note);
     if (r.userText) {
@@ -489,13 +523,14 @@ export class Conversation {
     return notes.join("\n\n");
   }
 
-  whileSpeaking(r) {
+  whileSpeaking(r, which) {
     const { He, he } = this.person, all = r.sentences.join(" ");
-    return `[${He} said this while you were speaking, and you were listening. ${r.dropped ? `${r.broke ? "You break off at a comma." : "You finish your sentence first."} This much of your last reply was heard: ${quote(all, 6000)} The rest was not said.` : "All of your last reply was heard."} Go straight on from there and take in what ${he} said: no greeting, nothing said twice. Come back to your own point only if it still matters.]`;
+    return `[${He} said this while you were speaking, and you were listening. ${r.dropped ? `${r.broke ? "You break off at a comma." : "You finish your sentence first."} This much of ${which} was heard: ${quote(all, 6000)} The rest was not said.` : `All of ${which} was heard${r.midway ? ", except what you were still writing" : ""}.`} Go straight on from there and take in what ${he} said: no greeting, nothing said twice. Come back to your own point only if it still matters.]`;
   }
 
   giveBack({ told }) {
-    this.recap ||= told.recap; this.unspoken ||= told.unspoken; this.cutNote = join2(told.cutNote, this.cutNote);
+    this.recap = told.recap === "all" ? "all" : this.recap || told.recap; this.unspoken ||= told.unspoken; this.cutNote = join2(told.cutNote, this.cutNote);
+    this.greetLost ||= told.greetLost; if (told.voice) this.toldVoice = told.voice;
     if (told.deep) this.deep ??= told.deep;
   }
 
@@ -524,6 +559,7 @@ export class Conversation {
 
   cancel(r) { if (r.told && !r.askedAt && !r.cancelled) this.giveBack(r); r.cancelled = true; clearTimeout(r.endTimer); r.mind?.cancel(); r.voice?.cancel(); if (this.reply === r) this.reply = null; if (this.next === r) this.next = null; }
   drop(r) { // a reply nobody heard
+    if (r === this.opening) this.greetLost = true;
     this.cancel(r);
     if (r.askedAt) this.unspoken = { wrote: r.sentences.length > 0 || Boolean(this.unspoken?.wrote), turn: Boolean(r.userText) }; // what it wrote stays in its memory; often it had not begun
     if (r.deep && !this.deep) { this.deep = r.deep; this.send({ type: "deep", state: "ready", question: r.deep.question, text: r.deep.text }); }
@@ -538,17 +574,24 @@ export class Conversation {
 
   barge(why, kept = null) { // kept: an answer that was written since, and stays
     const r = this.reply; if (!r) return;
-    const later = Boolean(kept || this.next?.askedAt); // the being has written something after this reply, so this one is not its last
-    if (this.next) { this.drop(this.next); if (later) this.unspoken = false; }
+    const asked = kept || this.next?.askedAt; if (this.next) this.drop(this.next); // first: it may hand back what it had not passed on yet
+    const later = Boolean(asked || this.unspoken?.wrote); if (later) this.unspoken = false; // the being has written something after this reply, so this one is not its last
     const heard = this.heardOf(r), left = r.words.find((w) => w.e > this.playedNow(r)), of = later ? "the reply before that" : "your last reply";
     this.cancel(r); this.duck(false);
     this.send({ type: "stop", reason: why, fade: Math.round(Math.max(90, Math.min(260, left ? left.e - this.playedNow(r) : 0))) }); // to the end of the word it is in
     this.send({ type: "heard", turn: r.turn, text: heard, cut: true });
     this.credit(r, { who: this.being.speaker, text: heard, cut: true }); this.voiceOver = Date.now(); this.saidLately = [...(this.saidLately || []), ...plain(heard)].slice(-120);
     this.log("cut", { why, heard, of: join2(r.sentences.join(" "), r.dropped) });
+    if (r === this.opening && !heard) this.greetLost = true;
     this.cutNote = join2(this.cutNote, (later && !kept ? "[What you wrote last was never spoken.] " : "") + (heard ? `[${why[0].toUpperCase()}${why.slice(1)}. This much of ${of} was heard: ${quote(heard, 6000)} The rest was not said.]` : `[${why[0].toUpperCase()}${why.slice(1)} before any of ${of} was heard.]`));
     if (!heard && r.deep && !this.deep) { this.deep = r.deep; this.send({ type: "deep", state: "ready", question: r.deep.question, text: r.deep.text }); } // not a word of it was heard
     this.setState("listening");
+  }
+
+  // Esc, or the button: the voice stops. What he had already asked over it is still answered
+  hushed() {
+    if (!this.audible()) return; const n = this.next?.sure ? this.next : null; if (n) this.next = null;
+    this.barge(`${this.person.he} pressed stop`, n); if (n) { this.reply = n; this.commit(n); }
   }
 
   // on the record in the order it was heard: its words, then what he said over them
@@ -556,17 +599,26 @@ export class Conversation {
 
   playedNow(r) { return r.playedAt ? Math.min(r.audioMs, r.played + Date.now() - r.playedAt) : 0; }
 
-  // what has actually left the speaker (aheadMs looks a little further, for spotting an echo)
+  // what has left the speaker (aheadMs looks a little further, for spotting an echo). The page counts the words it has found in
+  // the sound itself; a voice's own times may only be guesses, so they are used from the last counted word on
   heardOf(r, aheadMs = 0) {
-    const ms = this.playedNow(r) + aheadMs;
-    if (r.words.length) return r.words.filter((w) => w.s + 60 < ms).map((w) => w.w).join(" ");
+    const ms = this.playedNow(r) + aheadMs, l = this.counted(r);
+    if (r.words.length) {
+      const next = l && r.words[l.n], last = l && r.words[l.n - 1], off = next && next.s + 60 < l.ms ? l.ms + 40 - next.s : last && last.s + 60 > l.ms ? l.ms - last.s - 60 : 0;
+      return r.words.filter((w, i) => (l && i < l.n) || w.s + 60 + off < ms).map((w) => w.w).join(" ");
+    }
     const text = r.sentences.join(" ");
     return r.audioMs && ms ? text.slice(0, Math.ceil(text.length * Math.min(1, ms / r.audioMs))).replace(/\s+\S*$/, (tail) => (ms >= r.audioMs ? tail : "")) : "";
   }
 
-  onPlayback({ utt, playedMs, done }) {
+  counted(r) { // the page's count, if the voice cut its words the way the page did
+    const l = r.lit; if (!l || l.n > r.words.length) return null;
+    return !l.n || same(r.sentences.join(" ").split(/\s+/)[l.n - 1], r.words[l.n - 1].w) ? l : null;
+  }
+
+  onPlayback({ utt, playedMs, done, words }) {
     const r = this.reply; if (!r || r.utt !== utt) return;
-    r.played = Number(playedMs) || 0; r.playedAt = Date.now(); this.touch();
+    r.played = Number(playedMs) || 0; r.playedAt = Date.now(); this.touch(); if (Number.isInteger(words)) r.lit = { n: words, ms: r.played, end: Boolean(done) };
     if (done && r.voiceDone) this.finished(r);
   }
 
@@ -579,9 +631,13 @@ export class Conversation {
   finished(r) {
     if (r.cancelled || this.reply !== r) return;
     clearTimeout(r.endTimer); this.reply = null; this.duck(false);
-    const text = r.sentences.join(" "); this.voiceOver = Date.now(); this.saidLately = [...(this.saidLately || []), ...plain(text)].slice(-120); this.lastSaid = /\?["\u201d]?\s*$/.test(text) ? [] : tokens(text); // after a question, the next words are his answer
+    let text = r.sentences.join(" "); const all = text.split(/\s+/), n = r.trimmed && r.lit?.end && this.counted(r) ? r.lit.n : all.length;
+    if (n < all.length - 1) { text = all.slice(0, n).join(" "); r.dropped ||= all.slice(n).join(" "); r.toldCut = false; } // it was to stop at the end of a sentence, and stopped earlier
+    this.voiceOver = Date.now(); this.saidLately = [...(this.saidLately || []), ...plain(text)].slice(-120); this.lastSaid = /\?["\u201d]?\s*$/.test(text) ? [] : tokens(text); // after a question, the next words are his answer
     this.send({ type: "heard", turn: r.turn, text, cut: false });
-    this.credit(r, { who: this.being.speaker, text });
+    const mute = (r.noVoice || !r.audioMs) && (r.audioMs ? "the voice failed on the way; the rest was shown as text" : "no voice came: shown as text, not heard");
+    this.credit(r, { who: this.being.speaker, text, ...(mute && { mute }) });
+    if (mute && this.mouth.voice !== "none") this.cutNote = join2(this.cutNote, `[The voice failed ${r.audioMs ? "during" : "before any sound of"} your last reply. What had no sound was shown on the page as text, not heard.]`);
     this.log("reply", { turn: r.turn, lane: r.lane, text, ...(r.feels.some(Boolean) && { feels: r.feels.slice(0, r.sentences.length) }), ...(r.dropped && { unsaid: r.dropped }) });
     if (r.dropped && !r.toldCut) this.cutNote = join2(this.cutNote, `[${this.person.He} spoke while you were speaking. This much of your last reply was heard: ${quote(text, 6000)} The rest was not said.]`);
     this.touch(); if (!this.follow()) this.setState("listening");
@@ -591,7 +647,7 @@ export class Conversation {
     if (r.cancelled) return;
     this.log("reply-failed", { error: e.message });
     const heard = this.heardOf(r), d = r.deep || r.told?.deep, under = this.next === r; // under: the voice before it is still sounding
-    this.cancel(r); this.recap = true;
+    this.cancel(r); if (r === this.opening && !r.sentences.length) this.recap = "all"; this.recap ||= true; if (r === this.opening && !heard) this.greetLost = true;
     if (heard) { this.credit(r, { who: this.being.speaker, text: heard, cut: true }); this.send({ type: "heard", turn: r.turn, text: heard, cut: true }); }
     if (d && !this.deep && !d.again) { d.again = true; d.tried = false; this.deep = d; this.send({ type: "deep", state: "ready", question: d.question, text: d.text }); }
     if (!under) { if (this.next) this.drop(this.next); this.send({ type: "stop", reason: "error" }); }
@@ -674,7 +730,7 @@ export class Conversation {
     } else if (quiet >= TIMING.idleEndMs) { clearInterval(this.timer); this.onIdle?.("nobody had spoken for ten minutes"); }
   }
 
-  script(n = 40) { return this.lines.slice(-n).map((l) => `${l.who}: ${l.text}${l.cut ? " [cut off here]" : ""}`).join("\n") || "(nothing yet)"; }
+  script() { return this.lines.map((l) => `${l.who}: ${l.text}${l.cut ? " [cut off here]" : ""}${l.mute ? ` [${l.mute}]` : ""}`).join("\n") || "(nothing yet)"; }
 
   // ---- the end, and the memory of it ----
   end(why = "he ended it") {
@@ -703,7 +759,7 @@ export class Conversation {
     const prefix = this.clock.span(this.startedAt, Date.now());
     const cuts = this.lines.filter((l) => l.cut).length;
     const { done } = this.talker.ask([
-      `[This is the conversation as it was really heard. What you wrote that is not in it was never spoken.\n${this.script(Infinity)}]`, this.cutNote,
+      `[This is the conversation as it was really heard. What you wrote that is not in it was never spoken.\n${this.script()}]`, this.cutNote,
       this.lastWords && `[As the conversation closed, ${this.person.name} was saying: ${quote(this.lastWords)}]`,
       `[The conversation has ended. Write your episode of it for your own memory, the way you write episodes on Telegram: one compact paragraph of what actually happened and what mattered, plain text, starting exactly with "${prefix}"${cuts ? ` You were cut off ${cuts === 1 ? "once" : `${cuts} times`}; only what was heard was said.` : ""} This is written, not spoken, so it may be as long as an episode needs. Then one last line: IMPORTANCE: <1-10>]`,
     ].filter(Boolean).join("\n\n"), { onSentence() {}, onTag() {}, timeoutMs: 60000 });

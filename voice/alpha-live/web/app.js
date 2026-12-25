@@ -117,7 +117,7 @@ const on = {
     player?.trim(m.utt, m.ms); const u = utts.get(m.utt); if (!u) return;
     u.words.length = Math.min(u.words.length, m.words);
   },
-  aside(m) { latest = Math.max(latest, m.utt); }, // a small sound while you talk: heard, not written down
+  aside() {}, // a small sound while you talk: heard, not written down. Its number may be higher than that of the answer it covers for
   duck(m) { player?.duck(m.on); },
   deep(m) {
     const words = { start: "Thinking deeper about", ready: "Ready to come back to", dropped: "Did not finish thinking about" }[m.state];
@@ -131,6 +131,7 @@ const on = {
       : { text: /nothing|^written, but/i.test(note) ? note : `${m.kept ? "Not confirmed" : "Not saved"}. ${note || "The server gave no reason."}`, good: m.mode !== "live" || /^nothing/i.test(note) }; // only a memory that was meant to be kept can go wrong
   },
   ended() {
+    if (phase === "opening") { if (outcome) notice(outcome.text, { good: outcome.good }); outcome = null; return; } // the talk before this one; the new one is on its way
     stopListening(); hush(); $("start").textContent = "Start talking";
     $("off-choice").hidden = being.memory.mode !== "live";
     go("door"); showMemory(); if (outcome) { notice(outcome.text, { good: outcome.good }); outcome = null; }
@@ -149,7 +150,6 @@ let latest = 0, dead = 0;                        // the newest utterance announc
 function sound(data) {
   const head = new DataView(data), utt = head.getUint32(1, true);
   if (head.getUint8(0) !== 1 || utt <= dead) return; // a late frame of something already stopped
-  latest = Math.max(latest, utt);
   if (!player) return;
   const u = utts.get(utt); if (u && !u.sound) { u.sound = true; over("sound"); }
   const pcm = new Int16Array(data.slice(5, data.byteLength - ((data.byteLength - 5) % 2))); // sound starts at an odd byte, so it needs a copy
@@ -165,13 +165,20 @@ function hush(fade = 90) {
   player?.stop(fade);
 }
 function played({ utt, playedMs, done }) {
-  send({ type: "playback", utt, playedMs, done });
+  send({ type: "playback", utt, playedMs, done, words: begun(utt, playedMs) });
   if (done) { const u = utts.get(utt); if (u) { if (!u.closed && !u.timed.length) patience = 0; showRest(u); } lipsync.drop(utt); }
+}
+// how many of its words have begun by then, where they can be found in the sound itself: a voice's own times may be guesses
+function begun(utt, ms) {
+  const u = utts.get(utt); let n = 0, found = false; if (!u || u.closed) return;
+  for (const w of u.words) { const at = w.nth < 0 ? null : lipsync.when(utt, w.nth); if ((at ?? w.at ?? Infinity) + 60 > ms) break; n++; found ||= at !== null; } // a word counts once a little of it has sounded
+  return found ? n : undefined;
 }
 function interrupt() {
   if (phase !== "talking" || !(state === "speaking" || player?.position())) return false;
   send({ type: "interrupt" }); // first, so the server still knows how much was heard
-  hush(); return true;
+  if (state === "speaking") hush(); else player?.stop(90); // only a small sound: the answer behind it is still to come
+  return true;
 }
 
 // ---- the words ----
@@ -402,10 +409,13 @@ function frame(now) {
 }
 
 // ---- the microphone ----
+let quiet = false; // you muted it: that holds until you say otherwise
 async function openEars() {
   const deviceId = localStorage.getItem("microphone") || undefined;
   const open = (id) => openMic({ deviceId: id, onFrame: send, onEnded: (why) => { mic = null; showMute(); notice(why || "The microphone stopped.", { todo: "Try it again", act: retryMic }); } });
   const next = await open(deviceId).catch((e) => { if (!deviceId) throw e; localStorage.removeItem("microphone"); return open(); }); // the one chosen last time may be unplugged
+  if (phase !== "opening" && phase !== "talking") return next.close(); // the talk ended while the browser was asking
+  if (quiet) next.setMuted(true); // muted is muted, whichever microphone it is
   mic?.close(); mic = next; typedOnly = false; showMute(); listMicrophones();
 }
 async function retryMic() { try { await openEars(); notice(); } catch (e) { notice(e.message, { todo: "Try it again", act: retryMic }); } }
@@ -413,15 +423,15 @@ function stopListening() { mic?.close(); mic = null; showMute(); }
 function showMute() { const off = !mic || mic.muted; $("mute").dataset.on = off; label($("mute"), off ? "Unmute" : "Mute"); }
 function toggleMute() {
   if (phase !== "talking") return;
-  if (!mic) return retryMic(); // it was refused or went away: this asks for it again
-  mic.setMuted(!mic.muted); showMute(); tell(mic.muted ? "Microphone muted" : "Microphone on");
+  if (!mic) { quiet = false; return retryMic(); } // it was refused or went away: this asks for it again
+  mic.setMuted(quiet = !mic.muted); showMute(); tell(mic.muted ? "Microphone muted" : "Microphone on");
 }
 
 // ---- beginning and ending ----
 const start = () => send({ type: "start", offRecord: offRecord(), memory: agreed });
 async function begin(typed = false) {
   if (phase !== "door" || !online) return;
-  typedOnly = typed; openedAt = clock; notice(); go("opening");
+  typedOnly = typed; quiet = false; openedAt = clock; notice(); go("opening");
   try { player ??= await createPlayer({ onProgress: played }); setLips(lips); await player.resume(); }
   catch (e) { player = null; notice(`There is no sound (${e.message}). The words still appear here.`); }
   if (!typed) try { await openEars(); } catch (e) { go("door"); return notice(e.message, { todo: "Type instead", act: () => begin(true) }); }
@@ -482,10 +492,10 @@ $("voice").onchange = (e) => { patience = 700; send({ type: "voice", id: e.targe
 for (const k of FLOW) $(k).onchange = () => send({ type: "flow", ...Object.fromEntries(FLOW.map((f) => [f, $(f).checked])) });
 $("face").onchange = (e) => { send({ type: "face", id: e.target.value }); showFace(e.target.value); };
 $("lips").oninput = (e) => { localStorage.setItem(`lips ${speaker}`, e.target.value); setLips(Number(e.target.value)); };
-$("microphone").onchange = (e) => { localStorage.setItem("microphone", e.target.value); if (mic) retryMic(); };
+$("microphone").onchange = (e) => { localStorage.setItem("microphone", e.target.value); if (mic || (phase === "talking" && !typedOnly)) retryMic(); };
 navigator.mediaDevices?.addEventListener("devicechange", listMicrophones);
 addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { if (interrupt()) e.preventDefault(); else if (!$("transcript").hidden) showTranscript(false); else if (!$("typing").hidden && !typedOnly) showTyping(false); }
+  if (e.key === "Escape") { if (e.repeat || $("settings").matches(":popover-open")) return; if (interrupt()) e.preventDefault(); else if (!$("transcript").hidden) showTranscript(false); else if (!$("typing").hidden && !typedOnly) showTyping(false); }
   else if (e.key?.toLowerCase() === "m" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest("textarea, select")) toggleMute();
 });
 

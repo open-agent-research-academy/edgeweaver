@@ -47,13 +47,14 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     l.close = () => { l.over = true; clearInterval(beat); ws.close(); setTimeout(() => ws.terminate(), 800).unref(); };
     // one response to speak; `on` hears its sound, and once how it ended
     l.speak = (input, on, instructions) => { const id = `${++l.n}`, job = { id, on, response: null, off: false, timer: null }; l.jobs.set(id, job);
-      job.alive = () => { clearTimeout(job.timer); job.timer = setTimeout(() => { if (!job.off) { drop(); on.lost(); } }, MUTE_MS); }; job.alive();
+      job.alive = () => { clearTimeout(job.timer); job.timer = setTimeout(() => { if (!job.off) { drop(); l.close(); on.lost(); } }, MUTE_MS); }; job.alive(); // a session that went silent is not used again
       const drop = () => { clearTimeout(job.timer); job.off = true; if (job.response) l.send({ type: "response.cancel", response_id: job.response }); };
       l.send({ type: "response.create", event_id: `say-${id}`, response: { conversation: "none", metadata: { id }, output_modalities: ["audio"], ...(instructions && { instructions }), input } });
       return { cancel() { if (!job.off) drop(); } }; };
     const byResponse = (id) => { for (const j of l.jobs.values()) if (j.response === id) return j; };
     ws.on("open", () => {
       l.send({ type: "session.update", session: { type: "realtime", instructions: HOW, reasoning: { effort: "minimal" }, output_modalities: ["audio"], audio: { input: { turn_detection: null }, output: { voice: v, speed: SPEED, format: { type: "audio/pcm", rate: 24000 } } } } });
+      setTimeout(() => { if (!l.ready) ws.terminate(); }, 5000).unref(); // open, and never made ready
       let answered = true; ws.on("pong", () => { answered = true; });
       beat = setInterval(() => { if (!answered) return ws.terminate(); answered = false; ws.ping(); }, 10_000); beat.unref?.();
     });
@@ -74,7 +75,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     });
     ws.on("error", (e) => { l.why ||= /response: 40[13]/.test(e.message) ? "it refused OPENAI_API_KEY" : /response: 429/.test(e.message) ? "the account is out of credit or over its limit" : "the connection failed"; });
     ws.on("close", (code) => { clearInterval(beat); l.over = true; no(new Error(`OpenAI: ${l.why || `the connection closed (${code})`}`)); if (link === l) link = null; for (const j of l.jobs.values()) { clearTimeout(j.timer); if (!j.off) j.on.lost(); } l.jobs.clear(); });
-    l.opened.then(() => { l.ready = true; });
+    l.opened.then(() => { l.ready = true; }, () => {}); // whoever waits for it hears why
     return l;
   }
   const get = (v) => { if (!link || link.over || link.voice !== v || (Date.now() - link.born > RENEW_MS && !link.jobs.size)) { const old = link; link = connect(v); old?.close(); } return link; };
@@ -85,7 +86,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     const line = { voice: v, patience: 90_000, to: null }; // it may rest on purpose while a long breath plays; each breath has its own watch, above
 
     const next = () => {
-      clearTimeout(timer); if (gone || now || !waiting.length) return;
+      clearTimeout(timer); if (gone || now || !waiting.length) return; if (l.over) return line.to?.lost("The connection to OpenAI dropped."); // between two breaths
       const left = playedFrom ? playedFrom + sent / MS - Date.now() : 0; // sound that is still to be played
       if (said.length && left > AHEAD_MS) { timer = setTimeout(next, Math.min(150, left - AHEAD_MS)); return; } // there is time, and more may be written yet
       const group = [waiting.shift()]; for (let n = group[0].text.length; waiting.length && n + waiting[0].text.length <= BREATH;) { n += waiting[0].text.length; group.push(waiting.shift()); }
@@ -117,7 +118,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
             if (between && peak >= QUIET) { between = false; starts(); }
             run = peak < QUIET ? run + step.length / MS : 0;
             if (run <= (at0 === at || closing() ? REST_END : REST_IN) * (SLOW.test(group[i]?.feel || "") ? 2 : 1)) { line.to.sound(step); at += step.length / MS; sent += step.length; }
-            if (!between && i < group.length - 1 && run >= PAUSE_MS && at > expected() * 0.62 && at - at0 > 250) ends();
+            if (!between && i < group.length - 1 && run >= PAUSE_MS && at > expected() * 0.75 && at - at0 > 250) ends();
           }
         },
         done() {
@@ -127,7 +128,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
           while (i < group.length && line.to) { if (between) { between = false; starts(); } ends(); }
           if (line.to) next();
         },
-        failed(why) { now = null; line.to?.failed(`OpenAI: ${/quota|billing|credit/i.test(why) ? "the account is out of credit" : why}`); },
+        failed(why) { now = null; if (/quota|billing|credit/i.test(why)) { why = "the account is out of credit"; (l.opened = Promise.reject(new Error(`OpenAI: ${why}`))).catch(() => {}); } line.to?.failed(`OpenAI: ${why}`); }, // the line is open and yet no use: whoever warms it is told
         lost() { now = null; line.to?.lost("The connection to OpenAI dropped."); },
       }, meant(group));
     }
@@ -143,6 +144,6 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     warm(v) { voice = v; return get(v).opened; },
     take,
     spent: () => spent,
-    cool() { voice = null; link?.close(); link = null; },
+    cool() { voice = null; const old = link; link = null; if (old) setTimeout(() => old.close(), 60000).unref(); }, // a reply may still be speaking through it
   };
 }
