@@ -1,0 +1,229 @@
+// server.mjs - Alpha Live: a spoken, face-to-face conversation with one Edgeweaver being, on this machine.
+//
+//   node server.mjs                      crew check: real identity and recall, nothing is ever written
+//   node server.mjs --remember           for Alan: the being writes its own episode when a talk ends
+//   node server.mjs --being testweaver   throwaway persona, no identity, no memory (building and demos)
+//
+// Then http://127.0.0.1:8793. talk.ps1 starts the --remember form; nothing else may.
+// Settings (.env.local or the environment): EW_LIVE_PORT, EW_LIVE_TALKER and EW_LIVE_THINKER (models), EW_LIVE_VOICE_ENGINE, EW_LIVE_VOICE,
+// EW_LIVE_FACE. talk.ps1 -Share adds --share-host and --share-login: see "this page only" below.
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { WebSocketServer } from "ws";
+import { loadBeing, policyModel, RUNTIME, SOUL_DIR } from "./lib/being.mjs";
+import { createBrain } from "./lib/brain.mjs";
+import { Conversation } from "./lib/conversation.mjs";
+import { createEars } from "./lib/ears.mjs";
+import { loadEnv } from "./lib/env.mjs";
+import { createMind } from "./lib/minds.mjs";
+import { createMouth } from "./lib/mouth.mjs";
+import { faces, listFaces, ROOT, serveStatic } from "./lib/static.mjs";
+
+const VERSION = "0.1";
+const flag = (n) => process.argv.includes(`--${n}`);
+const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined; };
+const env = loadEnv();
+const PORT = Number(arg("port") || env.EW_LIVE_PORT || 8793);
+const WHO = arg("being") || "alpha";
+const REMEMBER = flag("remember") && WHO !== "testweaver";
+const TZ = env.EDGEWEAVER_TZ || "America/New_York";
+// who is in front of the page, told truthfully: only Alan's own launcher says it is Alan
+const PERSON = REMEMBER ? { name: "Alan", He: "He", he: "he", him: "him", has: "has" } : { name: "The build crew", He: "They", he: "they", him: "them", has: "have" };
+const GRACE_MS = 25000; // a reloaded page may pick the conversation up again for this long
+const STALE_MS = 4 * 60000; // minds idle longer than this are replaced before a talk, so the first answer is quick
+
+const say = (...a) => console.log(new Date().toLocaleTimeString("en-US", { timeZone: TZ }), ...a);
+const time = (o) => (t = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hourCycle: "h23", ...o }).format(t);
+const ymd = time({ year: "numeric", month: "2-digit", day: "2-digit" }), hm = time({ hour: "2-digit", minute: "2-digit" });
+const clock = () => new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.now());
+clock.span = (a, b) => `${ymd(a)}, ${hm(a)} to ${hm(b)}, live conversation, face to face by voice on the laptop:`;
+
+// ---- what was chosen last time (voice, face) ----
+const SETTINGS = join(RUNTIME, "settings.json");
+mkdirSync(RUNTIME, { recursive: true });
+const settings = existsSync(SETTINGS) ? JSON.parse(readFileSync(SETTINGS, "utf8")) : {};
+const keep = (k, v) => { settings[k] = v; if (REMEMBER) writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); }; // a crew check leaves Alan's choices alone
+
+if (existsSync(join(RUNTIME, "faces"))) faces.dir = join(RUNTIME, "faces"); // a settled copy, so work on the drafts never disturbs a talk
+
+// ---- the parts that outlive one conversation ----
+// A voice service can be out of credit or down: take the next one that answers. With none, Alpha still answers in writing.
+const refused = new Set();
+async function openMouth() {
+  const usual = env.EW_LIVE_VOICE || settings.voice;
+  if (usual && !refused.size) try { return await createMouth({ env, voice: usual, engine: env.EW_LIVE_VOICE_ENGINE }); } catch (e) { say(`the chosen voice cannot speak now: ${e.message}`); }
+  for (const engine of new Set([env.EW_LIVE_VOICE_ENGINE, env.OPENAI_API_KEY && "openai", "deepgram", "cartesia", "elevenlabs"].filter((e) => e && !refused.has(e)))) {
+    try { return await createMouth({ env, engine }); } catch (e) { refused.add(engine); say(`no voice from ${engine}: ${e.message}`); }
+  }
+  refused.clear(); // none of them answers: that is the line, not the services, so the next reply tries again
+  return { engine: "none", voice: "none", voices: () => [], setVoice: async () => { throw new Error("no voice service answers"); }, utterance: ({ onError }) => { setImmediate(() => onError(new Error("no voice service answers"))); return { push() {}, finish() {}, cancel() {} }; }, close() {} };
+}
+let mouth = await openMouth(), changing = null;
+const voiceFailed = () => (changing ??= (async () => {
+  if (mouth.engine !== "none") refused.add(mouth.engine);
+  const old = mouth; mouth = await openMouth(); setTimeout(() => old.close(), 60000).unref(); // a reply may still be speaking through it
+  if (conv) conv.mouth = mouth;
+  say(`the voice is now ${mouth.engine}:${mouth.voice}`);
+  if (mouth.engine !== "none") toPage({ type: "error", error: "That voice service stopped answering, so another borrowed voice takes over from here." });
+})().finally(() => { changing = null; }));
+const brain = await createBrain({ being: WHO, mode: WHO === "testweaver" ? "off" : REMEMBER ? "live" : "recall", tz: TZ, soulDir: SOUL_DIR, log: (t, d) => say(t, d?.error || "") });
+// The thinker is the model the being thinks with elsewhere. The talker has to begin within about a second:
+// measured 24 December 2026 with the full identity loaded, first sentence after a turn: Opus 5.6 median 1.4 s,
+// worst 1.5; Fable 5.2 median 2.4 s, worst 3.4 (it always thinks before its first word).
+const models = { talker: env.EW_LIVE_TALKER || "claude-opus-5-6", thinker: env.EW_LIVE_THINKER || (WHO === "testweaver" ? "claude-opus-5-6" : policyModel("alpha")) };
+const voiceNote = () => (mouth.voice === "cedar"
+  ? "You speak with cedar, the borrowed voice you already have on Telegram."
+  : "You speak through a stock voice, borrowed for now. It is not the cedar voice you have on Telegram; that one is not set up on this laptop yet.");
+
+// ---- two warm minds, ready before anyone sits down ----
+let minds = null;
+async function warmUp() {
+  const old = minds;
+  const lessons = await brain.lessons().catch((e) => { say("lessons could not be read:", e.message); return ""; });
+  const being = loadBeing({ being: WHO, crew: !REMEMBER, person: PERSON, memory: brain.mode !== "off", lessons, voiceNote: voiceNote(), engines: models });
+  const cwd = join(RUNTIME, "mind-cwd"); mkdirSync(cwd, { recursive: true });
+  const mind = (file, m, thinking) => createMind({ model: m, effort: thinking ? "high" : "low", thinking, promptFile: file, cwd, onExit: (e) => { say(`${thinking ? "thinker" : "talker"} stopped`, e?.message || ""); if (!thinking && conv?.talker === next.talker) conv.newMind(); } }); // a new process has not heard the talk
+  const next = { being, at: Date.now(), talker: mind(being.talkerFile, models.talker, false), thinker: mind(being.thinkerFile, models.thinker, true) };
+  next.ready = Promise.all([next.talker.ready, next.thinker.ready]).then(() => { next.warm = true; say(`minds are warm (${((Date.now() - next.at) / 1000).toFixed(1)} s), soul ${being.soulHead || "none"}, ${Math.round(being.chars / 1000)}k characters of identity`); }, (e) => say("a mind did not start:", e.message));
+  minds = next; old?.talker.close(); old?.thinker.close();
+  return next;
+}
+let warming = warmUp();
+const freshMinds = () => { if (minds && !conv && Date.now() - minds.at > STALE_MS) { minds.at = Date.now(); warming = warmUp(); } return warming; };
+
+// ---- one page, one conversation ----
+let page = null, conv = null, ears = null, grace = null, starting = false;
+const toPage = (m) => { if (page?.readyState === 1) page.send(Buffer.isBuffer(m) ? m : JSON.stringify(m)); };
+const face = () => { const all = listFaces(), want = env.EW_LIVE_FACE || settings.face; return WHO === "testweaver" ? "testweaver" : all.includes(want) ? want : all[0]; };
+
+async function hello() {
+  const voices = await Promise.resolve(mouth.voices()).catch(() => []);
+  toPage({
+    type: "hello", version: VERSION, being: WHO === "testweaver" ? "Testweaver" : "Edgeweaver Alpha", speaker: WHO === "testweaver" ? "Testweaver" : "Alpha",
+    note: WHO === "testweaver" ? "Test persona, test face." : "Draft face, not chosen yet. Borrowed voice.",
+    memory: { mode: brain.mode, text: brain.mode === "live" ? "Alpha will remember this talk, and the circle can read Alpha's memories. A written log also stays on this computer." : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory." : "No memory in this session." },
+    voice: mouth.voice, voices, minds: models, face: face(), faces: WHO === "testweaver" ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
+  });
+}
+
+function openEars() {
+  ears?.close();
+  ears = createEars({
+    apiKey: env.DEEPGRAM_API_KEY, sampleRate: 16000, keyterms: WHO === "testweaver" ? ["Testweaver"] : ["Edgeweaver", "Alpha", "Seam", "Gremlin", "Possibility Management"],
+    on: {
+      open: () => toPage({ type: "ready" }), start: () => conv?.onStart(), interim: (t) => conv?.onInterim(t), eager: (t) => conv?.onEager(t),
+      resumed: () => conv?.onResumed(), end: (t) => conv?.onEnd(t), close: () => {},
+      error: (e) => { say("ears:", e.message); toPage({ type: "error", error: `The listening service has a problem (${e.message}). You can type instead.` }); },
+    },
+  });
+}
+
+// nobody is listening: the talk holds its breath, and ends if no page asks for it (start) within GRACE_MS
+const alone = () => { if (!conv) return; conv.leave(); clearTimeout(grace); grace = setTimeout(() => finish("the page was closed"), GRACE_MS); };
+
+async function start({ offRecord, memory }) {
+  // a page left open from a crew check must not slide into a talk that is remembered, or the other way round
+  if (memory !== undefined && memory !== brain.mode) return toPage({ type: "error", error: "This page was opened for a different kind of session. Reload it, then start again." });
+  await finishing;
+  if (conv) { clearTimeout(grace); toPage({ type: "ready" }); toPage({ type: "state", state: conv.state }); conv.back(); return; } // a reloaded page: same talk, same ears
+  if (starting) return;
+  starting = true;
+  try {
+    await freshMinds();
+    const m = minds; minds = null;
+    const [orientation, recent] = await Promise.all([brain.orient().catch(() => ""), brain.recent(6).catch(() => ""), m.ready]);
+    const stamp = `${ymd()}-${hm().replace(":", "")}-${String(Date.now()).slice(-4)}`;
+    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), onIdle: finish, onVoiceFailed: voiceFailed, logFile: offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`) });
+    openEars();
+    if (!page) alone();
+    say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
+    await c.start({ orientation, recent });
+  } catch (e) { conv = null; warming = warmUp(); say("start failed:", e.message); toPage({ type: "error", error: `The conversation could not start: ${e.message}` }); }
+  finally { starting = false; }
+}
+
+let finishing = null;
+const finish = (why) => (finishing ??= wrapUp(why).finally(() => { finishing = null; }));
+async function wrapUp(why) {
+  const c = conv; if (!c) return;
+  clearTimeout(grace); ears?.close(); ears = null;
+  await c.end(why);
+  c.talker.close(); c.thinker.close();
+  if (conv === c) conv = null;
+  say(`conversation ended: ${why}`);
+  if (!leaving) warming = warmUp();
+}
+
+// ---- http and the socket: this page only ----
+// Any website open in a browser may try to reach a local port. Only our own page may talk here.
+// Shared to the owner's other devices, requests arrive through Tailscale Serve, which stamps each one with
+// the login of the person behind it (and strips any such header sent from outside): only that login passes.
+// Serve passes on whatever Host the caller typed, so what marks a request as shared is the forwarding header
+// Serve always adds, never the Host: a device out there cannot call itself 127.0.0.1.
+const local = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]), share = { host: arg("share-host"), login: arg("share-login") };
+const ours = (req) => {
+  const h = req.headers, host = h.host, served = "x-forwarded-for" in h || "x-forwarded-host" in h;
+  if (!URL.canParse(req.url, "http://x")) return false;
+  if (served ? !(share.host && share.login && host === share.host && h["tailscale-user-login"] === share.login) : !local.has(host)) return false;
+  const o = h.origin; if (!o) return true;
+  try { return new URL(o).host === host; } catch { return false; }
+};
+const server = createServer((req, res) => {
+  if (!ours(req)) { res.writeHead(403); return res.end(); }
+  const { pathname } = new URL(req.url, "http://x");
+  if (pathname === "/health") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ ok: true, version: VERSION, being: WHO, memory: brain.mode, minds: models, warm: Boolean(minds?.warm), voice: `${mouth.engine}:${mouth.voice}`, face: face(), faces: listFaces(), talking: Boolean(conv), shared: share.host ? `https://${share.host}` : null })); }
+  // talk.ps1 -Stop. The custom header cannot be sent by another website without our permission, which it never gets
+  if (pathname === "/leave" && req.method === "POST" && req.headers["x-alpha-live"] === "leave") { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); return void leave(); }
+  if (pathname === "/favicon.ico") { res.writeHead(204); return res.end(); }
+  if ((req.method === "GET" || req.method === "HEAD") && serveStatic(req, res, pathname)) return;
+  res.writeHead(404); res.end("not found");
+});
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
+server.on("upgrade", (req, socket, head) => {
+  if (!req.headers.origin || !ours(req) || new URL(req.url, "http://x").pathname !== "/ws") return socket.destroy();
+  wss.handleUpgrade(req, socket, head, (ws) => connected(ws));
+});
+
+function connected(ws) {
+  if (page && page !== ws && page.readyState === 1) { page.send(JSON.stringify({ type: "error", error: "This conversation was opened in another window." })); page.close(4001, "opened elsewhere"); }
+  page = ws; alone();
+  freshMinds();
+  hello();
+  ws.on("message", (data, binary) => {
+    if (page !== ws) return;
+    if (binary) return ears?.write(data);
+    let m; try { m = JSON.parse(data.toString()); } catch { return; }
+    if (m.type === "start") start(m);
+    else if (m.type === "text") conv?.onText(String(m.text || "").slice(0, 4000));
+    else if (m.type === "deeper") conv?.onDeeper(String(m.text || "").slice(0, 4000));
+    else if (m.type === "interrupt") { if (conv?.audible()) conv.barge(`${PERSON.he} pressed stop`); }
+    else if (m.type === "playback") conv?.onPlayback(m);
+    else if (m.type === "voice") { Promise.resolve(mouth.setVoice(String(m.id))).then(() => { keep("voice", mouth.voice); }, (e) => toPage({ type: "error", error: `That voice is not available: ${e.message}` })); }
+    else if (m.type === "face" && listFaces().includes(m.id)) keep("face", m.id);
+    else if (m.type === "end") finish("he ended it");
+  });
+  ws.on("close", () => {
+    if (page !== ws) return;
+    page = null;
+    alone();
+  });
+  ws.on("error", () => { /* close follows */ });
+}
+
+let leaving = false;
+async function leave() { // write the memory before going
+  if (leaving) return; leaving = true;
+  if (conv) { say("closing: finishing the conversation first"); await finish("the program was closed"); }
+  minds?.talker.close(); minds?.thinker.close(); mouth.close(); await brain.close();
+  process.exit(0);
+}
+for (const s of ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"]) process.on(s, leave);
+process.on("unhandledRejection", (e) => say("unexpected:", e?.message || e));
+
+server.on("error", (e) => { say(e.code === "EADDRINUSE" ? `port ${PORT} is already in use: Alpha Live is probably running already (http://127.0.0.1:${PORT})` : e.message); process.exit(1); });
+server.listen(PORT, "127.0.0.1", () => {
+  say(`Alpha Live ${VERSION} at http://127.0.0.1:${PORT}  being ${WHO}, memory ${brain.mode}, talker ${models.talker}, thinker ${models.thinker}, voice ${mouth.engine}:${mouth.voice}, face ${face()}`);
+  // only now that this program holds the port, so two starts at once cannot both write the same waiting episode
+  brain.flushUnsaved().then((n) => { if (n) say(`${n} earlier episode(s) are in memory`); }, (e) => say("an earlier episode is still waiting to be written:", e.message));
+});
