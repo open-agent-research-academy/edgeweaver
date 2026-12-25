@@ -45,6 +45,10 @@ mkdirSync(RUNTIME, { recursive: true });
 const settings = existsSync(SETTINGS) ? JSON.parse(readFileSync(SETTINGS, "utf8")) : {};
 const keep = (k, v) => { settings[k] = v; if (REMEMBER) writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); }; // a crew check leaves Alan's choices alone
 
+// Both may talk at once, and it may make small sounds while it listens. On for the throwaway persona; for a being only once
+// the person in front of it has switched it on, because the being should hear of it first.
+const flow = () => ({ together: WHO === "testweaver", murmurs: WHO === "testweaver", ...settings.flow?.[WHO] });
+
 if (existsSync(join(RUNTIME, "faces"))) faces.dir = join(RUNTIME, "faces"); // a settled copy, so work on the drafts never disturbs a talk
 
 // ---- the parts that outlive one conversation ----
@@ -105,7 +109,7 @@ async function hello() {
     type: "hello", version: VERSION, being: WHO === "testweaver" ? "Testweaver" : "Edgeweaver Alpha", speaker: WHO === "testweaver" ? "Testweaver" : "Alpha",
     note: PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha." : "Draft face, not chosen yet. Borrowed voice.",
     memory: { mode: brain.mode, text: brain.mode === "live" ? "Alpha will remember this talk, and the circle can read Alpha's memories. A written log also stays on this computer." : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory." : "No memory in this session." },
-    voice: mouth.voice, voices, minds: models, face: face(), faces: PLAIN ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
+    voice: mouth.voice, voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces().filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
   });
 }
 
@@ -136,7 +140,7 @@ async function start({ offRecord, memory }) {
     const m = minds; minds = null;
     const [orientation, recent] = await Promise.all([brain.orient().catch(() => ""), brain.recent(6).catch(() => ""), m.ready]);
     const stamp = `${ymd()}-${hm().replace(":", "")}-${String(Date.now()).slice(-4)}`;
-    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), onIdle: finish, onVoiceFailed: voiceFailed, logFile: offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`) });
+    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), flow: flow(), onIdle: finish, onVoiceFailed: voiceFailed, logFile: offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`) });
     openEars();
     if (!page) alone();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
@@ -203,6 +207,7 @@ function connected(ws) {
     else if (m.type === "playback") conv?.onPlayback(m);
     else if (m.type === "voice") { Promise.resolve(mouth.setVoice(String(m.id))).then(() => { keep("voice", mouth.voice); }, (e) => toPage({ type: "error", error: `That voice is not available: ${e.message}` })); }
     else if (m.type === "face" && listFaces().includes(m.id)) keep("face", m.id);
+    else if (m.type === "flow") { keep("flow", { ...settings.flow, [WHO]: { together: Boolean(m.together), murmurs: Boolean(m.murmurs) } }); if (conv) Object.assign(conv.flow, flow()); }
     else if (m.type === "end") finish("he ended it");
   });
   ws.on("close", () => {

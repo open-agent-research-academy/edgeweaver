@@ -28,6 +28,7 @@ makes it full duplex). JSON messages:
 | `playback` | `utt`, `playedMs`, `done` | what has actually left the speaker; sent every 250 ms while playing and once with `done: true` |
 | `voice` | `id` | speak with another voice from the next reply on |
 | `face` | `id` | remember this face for next time |
+| `flow` | `together`, `murmurs` bools | both may talk at once; small listening sounds from the next talk on |
 | `end` | | end the conversation (the being then writes its own memory of it) |
 
 Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utterance number
@@ -35,15 +36,17 @@ Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utt
 
 | type | fields | meaning |
 |---|---|---|
-| `hello` | `version, being, speaker, note, memory { mode, text }, voice, voices[], minds, face, faces[], live, offRecord` | sent on connect; `live` means a talk is already going on (turn and utterance numbers restart at 1 with every talk) |
+| `hello` | `version, being, speaker, note, memory { mode, text }, voice, voices[], minds, flow, face, faces[], live, offRecord` | sent on connect; `live` means a talk is already going on (turn and utterance numbers restart at 1 with every talk) |
 | `ready` | | ears are open, start talking |
 | `state` | `state` = `idle` `listening` `thinking` `speaking` | what the being is doing |
 | `hearing` | `on` bool | the person's voice is present right now |
 | `user` | `turn, text, final` | live transcript of the person; replaces earlier text of the same `turn` |
-| `say` | `utt, turn, lane, text` | a sentence about to be spoken; `lane` = `talk` or `deep` |
+| `say` | `utt, turn, lane, text, feel` | a sentence about to be spoken; `lane` = `talk` or `deep`; `feel`, when there is one, is how the being wants it said: never shown, never spoken |
+| `aside` | `utt, text` | a small listening sound, of the being's own choosing, while the person has the floor. It is no turn and no caption; its sound follows like any other |
 | `words` | `utt, words: [{w, s, e}]` | word times in ms from the start of the utterance's audio |
 | `say-end` | `utt` | all audio of that utterance has been sent |
-| `stop` | `reason` | drop queued audio at once (barge-in) |
+| `trim` | `utt, ms, keep` | this utterance ends at `ms` of its sound, after its first `keep` sentences; what comes next follows without a gap |
+| `stop` | `reason, fade` | drop queued audio (barge-in), fading over `fade` ms: the rest of the word it is in |
 | `duck` | `on` bool | lower the voice while a possible interruption is judged |
 | `heard` | `turn, text, cut` | what was actually spoken aloud in that turn; `cut: true` if interrupted |
 | `deep` | `state` = `start` `ready` `delivered` `dropped`, `question`, `text` when ready | the deeper thinking lane |
@@ -104,8 +107,9 @@ createEars({ apiKey, sampleRate: 16000, keyterms: [], on: {
 
 // lib/mouth.mjs
 await createMouth({ env, engine, voice })          // engine: 'cartesia' | 'elevenlabs' | 'openai'
-  -> { engine, voice, voices(), setVoice(id), utterance({ onAudio(pcmBuffer), onWords([{ w, s, e }]), onDone(), onError(err) }), close() }
-     // utterance() -> { push(text), finish(), cancel() }   sentences pushed in order share one prosody context
+  -> { engine, voice, voices(), setVoice(id), utterance({ onAudio(pcmBuffer), onWords([{ w, s, e }]), onSentence({ ms }), onDone(), onError(err) }), close() }
+     // onSentence: the sentence pushed first, second, ... ends at this many ms of the utterance's sound
+     // utterance() -> { push(text, { feel }), finish(), cancel() }   sentences pushed in order share one prosody context
 
 // lib/minds.mjs
 createMind({ model, effort, thinking, promptFile, cwd, onExit })
@@ -124,7 +128,7 @@ await openMic({ deviceId, onFrame(arrayBuffer /* Int16, 16 kHz */), onEnded(reas
 
 // web/audio/player.js
 await createPlayer({ onProgress({ utt, playedMs, done }) })
-  -> { context, resume(), enqueue(utt, int16Array /* 24 kHz */), end(utt), stop(fadeMs), duck(on), setVolume(v),
+  -> { context, resume(), enqueue(utt, int16Array /* 24 kHz */), end(utt), trim(utt, ms), stop(fadeMs), duck(on), setVolume(v),
        position() /* { utt, ms } leaving the speaker right now, or null */, close() }
 
 // web/lipsync.js          reads the audio before it is heard, so the mouth is on time

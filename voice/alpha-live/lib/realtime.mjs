@@ -1,0 +1,127 @@
+// realtime.mjs - "cedar", the voice this family of beings has on Telegram, for a live talk. OpenAI's Realtime model is used
+// as a voice and nothing else: it does not hear anyone and answers nobody. It is handed a line and says it.
+//
+// Why this model (measured 25 December 2026, eight lines each, all with cedar): the first sound comes after about 0.6 s,
+// against 1.3 to 1.8 s for GPT-Live when that is given lines to say; every line came out word for word; and a line can be
+// cancelled at once, which GPT-Live has no way to do. Left at its usual setting this model thinks before it speaks, which
+// doubles the wait, so its reasoning is turned down as far as it goes.
+//
+// A reply is spoken in two or three breaths, not sentence by sentence: the first sentence at once, because someone is waiting,
+// then whatever else has been written by the time it is needed, in one go, so that the melody runs through it. Where each
+// sentence ends is then found in the pauses of the sound.
+//
+//   const supply = realtimeSupply(key)       the same shape as the supplies in mouth.mjs: warm(voice), take(voice), rest()
+import WebSocket from "ws";
+
+export const MODEL = "gpt-realtime-2.1";
+const MS = 48;                       // bytes in a millisecond of PCM16 mono 24 kHz
+const RENEW_MS = 40 * 60000;         // the service ends a session after an hour; a new one is opened well before, between replies
+const AHEAD_MS = 1700;               // how much sound may be left to play when the next breath has to be asked for
+const QUIET = 380, PAUSE_MS = 130;   // a pause in the sound: this soft, for this long
+
+const HOW = `You are the voice of someone in a close, unhurried conversation, face to face. Another mind has written the line; you say it. Say every word exactly as written, in the same order, and nothing else: no greeting, no answer, no added words. Mean it: find the feeling in the words and let it move your pace, pitch, breath and volume, the way a person talks to someone they care about, never like a narrator, an announcer or an assistant. Quick where it is light, slower where it matters, a small laugh or a smile in the voice where the line has one, and no even rhythm. Words in [square brackets] tell you how to say what follows them: act them, never say them.`;
+
+const letters = (t) => t.replace(/[^\p{L}\p{N}]/gu, "").length + 3 * (t.match(/[,;:]/g) || []).length + 6 * (t.match(/[.!?…]/g) || []).length; // pauses take time too
+
+export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com/v1/realtime" } = {}) {
+  let link = null, voice = null, rate = 62; // ms per letter, learned from what it has said
+
+  function connect(v) {
+    const ws = new WebSocket(`${url}?model=${model}`, { headers: { Authorization: `Bearer ${key}` }, handshakeTimeout: 6000, perMessageDeflate: false });
+    const l = { voice: v, born: Date.now(), jobs: new Map(), n: 0, why: "", over: false }; let ready, no, beat;
+    l.opened = new Promise((a, b) => { ready = a; no = b; }); l.opened.catch(() => {});
+    l.send = (o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
+    l.close = () => { l.over = true; clearInterval(beat); ws.close(); setTimeout(() => ws.terminate(), 800).unref(); };
+    // one response to speak; `on` hears its sound, and once how it ended
+    l.speak = (input, on) => { const id = `${++l.n}`, job = { id, on, response: null, off: false }; l.jobs.set(id, job);
+      l.send({ type: "response.create", event_id: `say-${id}`, response: { conversation: "none", metadata: { id }, output_modalities: ["audio"], input } });
+      return { cancel() { if (job.off) return; job.off = true; if (job.response) l.send({ type: "response.cancel", response_id: job.response }); } }; };
+    const byResponse = (id) => { for (const j of l.jobs.values()) if (j.response === id) return j; };
+    ws.on("open", () => {
+      l.send({ type: "session.update", session: { type: "realtime", instructions: HOW, reasoning: { effort: "minimal" }, output_modalities: ["audio"], audio: { input: { turn_detection: null }, output: { voice: v, format: { type: "audio/pcm", rate: 24000 } } } } });
+      let answered = true; ws.on("pong", () => { answered = true; });
+      beat = setInterval(() => { if (!answered) return ws.terminate(); answered = false; ws.ping(); }, 10_000); beat.unref?.();
+    });
+    ws.on("message", (data) => {
+      const m = JSON.parse(data);
+      if (m.type === "session.updated") return ready();
+      if (m.type === "response.created") { const j = l.jobs.get(m.response.metadata?.id); if (!j) return; j.response = m.response.id; if (j.off) l.send({ type: "response.cancel", response_id: j.response }); return; }
+      if (m.type === "error") { const j = /^say-(\d+)$/.exec(m.error.event_id || "")?.[1], job = l.jobs.get(j); if (job && !job.off) { l.jobs.delete(j); return job.on.failed(m.error.message); } if (!l.ready && m.error.type !== "cancelled") { l.why ||= m.error.message; } return; }
+      const j = byResponse(m.response_id || m.response?.id); if (!j) return;
+      if (m.type === "response.done") { l.jobs.delete(j.id); if (!j.off) { const s = m.response; s.status === "completed" ? j.on.done() : j.on.failed(s.status_details?.error?.message || s.status_details?.reason || s.status); } return; }
+      if (j.off) return;
+      if (m.type === "response.output_audio.delta") j.on.sound(Buffer.from(m.delta, "base64"));
+      else if (m.type === "response.output_audio_transcript.delta") j.on.text(m.delta);
+    });
+    ws.on("error", (e) => { l.why ||= /response: 40[13]/.test(e.message) ? "it refused OPENAI_API_KEY" : /response: 429/.test(e.message) ? "the account is out of credit or over its limit" : "the connection failed"; });
+    ws.on("close", (code) => { clearInterval(beat); l.over = true; no(new Error(`OpenAI: ${l.why || `the connection closed (${code})`}`)); if (link === l) link = null; for (const j of l.jobs.values()) if (!j.off) j.on.lost(); l.jobs.clear(); });
+    l.opened.then(() => { l.ready = true; });
+    return l;
+  }
+  const get = (v) => { if (!link || link.over || link.voice !== v || (Date.now() - link.born > RENEW_MS && !link.jobs.size)) { const old = link; link = connect(v); old?.close(); } return link; };
+
+  // one reply, breath by breath
+  function take(v) {
+    const l = get(v), said = [], waiting = []; let after = "", now = null, finished = false, playedFrom = 0, sent = 0, timer = null, gone = false;
+    const line = { voice: v, patience: 9000, to: null };
+
+    const next = () => {
+      clearTimeout(timer); if (gone || now || !waiting.length) return;
+      const left = playedFrom ? playedFrom + sent / MS - Date.now() : 0; // sound that is still to be played
+      if (said.length && !finished && left > AHEAD_MS && waiting.join(" ").length < 260) { timer = setTimeout(next, Math.min(150, left - AHEAD_MS)); return; } // a little more may be written yet
+      breathe(waiting.splice(0));
+    };
+    function breathe(group) {
+      const text = group.map((x) => `${x.feel ? `[${x.feel}] ` : ""}${x.text}`).join(" "), input = [];
+      const say = (t) => ({ type: "message", role: "user", content: [{ type: "input_text", text: t }] });
+      if (after || said.length) input.push(say(`For the feeling only, not to be said or answered.${after ? ` The other person just said: "${after}"` : ""}${said.length ? ` You have just said: "${said.slice(-3).join(" ")}" and go on in the same breath.` : ""}`));
+      input.push(say(`Say exactly: ${text}`));
+      // where the sentences of this breath end: the pause in the sound that is nearest to where the letters put it
+      const weight = group.map((x) => letters(x.text)), total = weight.reduce((a, b) => a + b, 0); let at = 0, at0 = 0, i = 0, run = 0, heard = "", lead = true, between = false, buffer = Buffer.alloc(0);
+      const starts = () => { line.to.clockRestarts(); line.to.words(times(group[i].text)); };
+      const expected = () => weight.slice(0, i + 1).reduce((a, b) => a + b, 0) * rate;
+      const ends = () => { line.to?.sentenceDone(); at0 = at; i++; between = i < group.length; }; // the next one starts where the sound does
+      now = l.speak(input, {
+        text(t) { heard += t; },
+        sound(pcm) {
+          if (!line.to) return;
+          if (lead) { // the silence before the first word would only make him wait
+            buffer = Buffer.concat([buffer, pcm]); let k = 0; while (k + 1 < buffer.length && Math.abs(buffer.readInt16LE(k)) < 260) k += 2;
+            if (k + 1 >= buffer.length && buffer.length < 900 * MS) return;
+            pcm = buffer.subarray(Math.max(0, k - 30 * MS)); lead = false; playedFrom ||= Date.now(); starts();
+          }
+          // hand it on in small steps, watching for the pauses between its sentences
+          for (let k = 0; k < pcm.length; k += 20 * MS) {
+            const step = pcm.subarray(k, k + 20 * MS); let peak = 0; for (let q = 0; q + 1 < step.length; q += 8) peak = Math.max(peak, Math.abs(step.readInt16LE(q)));
+            if (between && peak >= QUIET) { between = false; starts(); }
+            run = peak < QUIET ? run + step.length / MS : 0; line.to.sound(step); at += step.length / MS; sent += step.length;
+            if (i < group.length - 1 && run >= PAUSE_MS && at > expected() * 0.62 && at - at0 > 250) { ends(); run = -400; }
+          }
+        },
+        done() {
+          now = null; if (!line.to) return;
+          if (at > 600 && group.length === 1) rate = Math.min(95, Math.max(38, rate * 0.7 + (at / total) * 0.3));
+          group.forEach((x) => said.push(x.text)); line.to.said?.(group.map((x) => x.text).join(" "), heard.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim());
+          while (i < group.length && line.to) { if (between) { between = false; starts(); } ends(); }
+          if (line.to) next();
+        },
+        failed(why) { now = null; line.to?.failed(`OpenAI: ${/quota|billing|credit/i.test(why) ? "the account is out of credit" : why}`); },
+        lost() { now = null; line.to?.lost("The connection to OpenAI dropped."); },
+      });
+    }
+    // word times by letters, at the pace it has been speaking
+    function times(text) { let t = 40; return text.split(/\s+/).map((w) => { const s = t, e = s + rate * Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, "").length); t = e + (/[.!?…]$/.test(w) ? 6 * rate : /[,;:]$/.test(w) ? 3 * rate : 8); return { w, s, e }; }); }
+
+    line.say = (text, { feel = "" } = {}) => { waiting.push({ text, feel }); l.opened.then(next, (e) => line.to?.lost(e.message)); };
+    line.after = (text) => { after = String(text || "").replace(/\s+/g, " ").trim().slice(-300); };
+    line.finish = () => { finished = true; next(); };
+    line.hangUp = () => { gone = true; line.to = null; clearTimeout(timer); now?.cancel(); now = null; };
+    return line;
+  }
+
+  return {
+    warm(v) { voice = v; return get(v).opened; },
+    take,
+    rest() { voice = null; link?.close(); link = null; },
+  };
+}

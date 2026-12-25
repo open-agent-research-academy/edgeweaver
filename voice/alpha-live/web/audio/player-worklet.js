@@ -6,7 +6,7 @@ import { Resampler } from "./mic-worklet.js"; // registers "mic" here as well, w
 const RATE = 24000;
 const HOLD = 0.08 * RATE;                // audio in hand before a voice starts, or starts again after a late chunk
 const EDGE = 0.005 * RATE;               // fade wherever sound would otherwise begin or break off sharply
-const TURN = 0.75 / (0.08 * sampleRate); // volume change per output sample: down to a quarter in 80 ms
+const TURN = 0.4 / (0.12 * sampleRate); // volume change per output sample: quieter in 120 ms, as a person does it
 
 registerProcessor("player", class extends AudioWorkletProcessor {
   resampler = new Resampler(RATE, sampleRate);
@@ -26,8 +26,16 @@ registerProcessor("player", class extends AudioWorkletProcessor {
   }
 
   // ---- what the page asks for ----
-  add({ utt, pcm }) { const u = this.find(utt); if (pcm.length) u.chunks.push(pcm); u.left += pcm.length; u.fedAt = currentTime; }
+  add({ utt, pcm }) { const u = this.find(utt); if (u.shortened) return; if (pcm.length) u.chunks.push(pcm); u.left += pcm.length; u.fedAt = currentTime; }
   end({ utt }) { this.find(utt).ended = true; }
+  // this utterance ends at `ms` of its own sound, and the next one follows it at once
+  trim({ utt, ms }) {
+    const u = (this.waiting || this.queue).find((u) => u.utt === utt); if (!u) return;
+    let left = Math.max(0, Math.min(u.left, Math.round(ms * RATE / 1000) - u.played)), room = left + u.at; const kept = [];
+    for (const c of u.chunks) { if (room <= 0) break; kept.push(room < c.length ? c.subarray(0, room) : c); room -= c.length; }
+    if (!left) { kept.length = 0; u.at = 0; }
+    Object.assign(u, { chunks: kept, left, ended: true, shortened: true });
+  }
   setVolume({ v }) { this.volume = v; }
   duck({ on }) { this.ducked = on; }
   stop({ fadeMs }) { // ends the ducking too: whatever is said next was not what was being talked over
@@ -80,7 +88,7 @@ registerProcessor("player", class extends AudioWorkletProcessor {
   }
 
   process(_, [[out]]) {
-    const { resampler } = this, target = this.volume * (this.ducked ? 0.45 : 1);
+    const { resampler } = this, target = this.volume * (this.ducked ? 0.6 : 1);
     this.frame = currentFrame;
     // an utterance whose end was never announced (the voice service failed) must not hold up the next one
     const [u, following] = this.queue;

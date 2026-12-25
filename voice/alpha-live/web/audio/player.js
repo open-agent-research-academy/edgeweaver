@@ -57,6 +57,7 @@ export async function createPlayer({ onProgress } = {}) {
       open.clear();
       tell({ do: "stop", fadeMs });
     },
+    trim(utt, ms) { tell({ do: "trim", utt, ms }); },
     duck(on) { tell({ do: "duck", on }); },
     setVolume(v) { tell({ do: "setVolume", v }); },
     close: () => context.close(),

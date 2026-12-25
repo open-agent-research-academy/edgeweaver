@@ -83,6 +83,7 @@ const on = {
     document.title = $("name").textContent = m.being || being.name;
     $("note").dataset.said = m.note || ""; showNote();
     fill($("voice"), m.voices, m.voice); fill($("face"), m.faces, m.face); listMicrophones();
+    for (const k of ["together", "murmurs"]) $(k).checked = Boolean(m.flow?.[k]);
     if (face?.id !== m.face) showFace(m.face || "testweaver");
     latest = dead = 0; utts.clear();
     if (phase === "arriving") go("door");
@@ -110,7 +111,13 @@ const on = {
     setTimes(u); lipsync.words(m.utt, m.words);
   },
   "say-end"(m) { const u = utts.get(m.utt); if (m.utt > dead) player?.end(m.utt); if (u && !u.sound) showRest(u); },
-  stop() { hush(); },
+  stop(m) { hush(m.fade); },
+  // it takes in what you said meanwhile: this sentence is its last, and what it had meant to say after it is let go
+  trim(m) {
+    player?.trim(m.utt, m.ms); const u = utts.get(m.utt); if (!u) return;
+    const gone = [...new Set(u.words.map((w) => w.line))].slice(m.keep); u.words = u.words.filter((w) => !gone.includes(w.line));
+  },
+  aside(m) { latest = Math.max(latest, m.utt); }, // a small sound while you talk: heard, not written down
   duck(m) { player?.duck(m.on); },
   deep(m) {
     const words = { start: "Thinking deeper about", ready: "Ready to come back to", dropped: "Did not finish thinking about" }[m.state];
@@ -147,13 +154,13 @@ function sound(data) {
   const pcm = new Int16Array(data.slice(5, data.byteLength - ((data.byteLength - 5) % 2))); // sound starts at an odd byte, so it needs a copy
   lipsync.push(utt, pcm); player.enqueue(utt, pcm);
 }
-function hush() {
+function hush(fade = 90) {
   dead = latest;
   for (const [utt, u] of utts) {
     if (!u.closed && u.shown && u.shown < u.words.length) { breakOff(); entry("being", u.turn).text.className = "cut"; }
     u.closed = true; lipsync.drop(utt);
   }
-  player?.stop(90);
+  player?.stop(fade);
 }
 function played({ utt, playedMs, done }) {
   send({ type: "playback", utt, playedMs, done });
@@ -190,7 +197,7 @@ function yourWords({ turn, text, final }) {
   entry("you", turn).text.textContent = text;
   const line = $("your-words"), write = () => { line.textContent = text; };
   $("yours").dataset.final = final;
-  if (yourTurn === turn) glide(line, write); else { yourTurn = turn; write(); $("said").dataset.past = true; }
+  if (yourTurn === turn) glide(line, write); else { yourTurn = turn; write(); if (state !== "speaking") $("said").dataset.past = true; }
 }
 
 function say({ utt, turn, lane, text }) {
@@ -431,6 +438,7 @@ $("off").onchange = showMemory;
 $("captions").onclick = () => { const off = document.body.classList.toggle("no-captions"); $("captions").textContent = off ? "Show captions" : "Hide captions"; };
 $("show-transcript").onclick = () => showTranscript($("transcript").hidden);
 $("voice").onchange = (e) => { patience = 700; send({ type: "voice", id: e.target.value }); };
+for (const k of ["together", "murmurs"]) $(k).onchange = () => send({ type: "flow", together: $("together").checked, murmurs: $("murmurs").checked });
 $("face").onchange = (e) => { send({ type: "face", id: e.target.value }); showFace(e.target.value); };
 $("microphone").onchange = (e) => { localStorage.setItem("microphone", e.target.value); if (mic) retryMic(); };
 navigator.mediaDevices?.addEventListener("devicechange", listMicrophones);

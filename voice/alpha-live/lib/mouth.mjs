@@ -12,12 +12,14 @@
 //
 // Deepgram, Cartesia and ElevenLabs speak over a WebSocket. Every utterance has a socket to itself, taken from a spare
 // that is already open: the first sound costs one round trip, and hanging up is a complete cancel (the only
-// one ElevenLabs has). OpenAI is plain HTTP, one request per sentence, and has no word times.
+// one ElevenLabs has). OpenAI's voice has a file of its own, realtime.mjs, because it speaks a reply in a few long breaths.
 import WebSocket from "ws";
+import { realtimeSupply } from "./realtime.mjs";
 
 const MS = 48;                                         // bytes in a millisecond of PCM16 mono 24 kHz
 const MIN = 40 * MS, PIECE = 80 * MS, MAX = 100 * MS;  // vendors send 10 to 660 ms at a time; this goes out
 
+const bare = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const sample = (v) => Math.max(-32768, Math.min(32767, Math.round(v)));
 
 // Stock voices only, never a clone; the first one of an engine is its default. The Cartesia ones were picked by
@@ -25,7 +27,7 @@ const sample = (v) => Math.max(-32768, Math.min(32767, Math.round(v)));
 // all to one level (they come up to 10 dB apart), so a change of voice is not a change of volume. `until` is the
 // vendor's last day for a voice.
 const VOICES = [
-  { id: "cedar", name: "Cedar", engine: "openai", note: "the usual voice", usual: true, until: "2027-01-05" },
+  { id: "cedar", name: "Cedar", engine: "openai", note: "the usual voice", usual: true },
   { id: "aura-2-harmonia-en", name: "Harmonia", engine: "deepgram", note: "calm and close, in the middle", gain: 1.39 },
   { id: "aura-2-cora-en", name: "Cora", engine: "deepgram", note: "smooth and caring, a little higher", gain: 1.19 },
   { id: "aura-2-odysseus-en", name: "Odysseus", engine: "deepgram", note: "calm and comfortable, a little lower", gain: 1.03 },
@@ -170,8 +172,9 @@ function speak(takeLine, gain, on, onOver) {
     if (ready.length && !over) on.onWords?.(ready);
   };
   const send = (sentences) => {
-    if (!line) { line = takeLine(); line.to = to; base = now(); }
-    for (const s of sentences) line.say(s);
+    if (!line) { line = takeLine(); line.to = to; base = now(); line.after?.(on.after); }
+    for (const s of sentences) line.say(s.text, { feel: s.feel });
+    if (finished) line.finish?.();
     if (!timer) watch();                               // sound restarts it, new sentences must not: a dead line would go unnoticed
   };
 
@@ -193,9 +196,10 @@ function speak(takeLine, gain, on, onOver) {
       if (over) return;
       emit(tail.length & ~1); announce(true);
       tail = tail.subarray(tail.length);               // half a sample left over would turn the next sentence to noise
-      open.shift(); since = 0;
+      open.shift(); since = 0; on.onSentence?.({ ms: now() });
       if (finished && !open.length) end("onDone"); else watch();
     },
+    said(asked, really) { on.onSaid?.({ asked, said: really, exact: bare(asked) === bare(really) }); }, // where a service tells
     failed(why) { end("onError", new Error(why)); },
     lost(why) {
       if (over) return;
@@ -207,14 +211,14 @@ function speak(takeLine, gain, on, onOver) {
   };
 
   return {
-    push(text) {
-      const sentence = clean(text);
-      if (!sentence || finished || over) return;
+    push(text, { feel = "" } = {}) {
+      const sentence = { text: clean(text), feel };
+      if (!sentence.text || finished || over) return;
       open.push(sentence); send([sentence]);
     },
     finish() {
       if (finished || over) return;
-      finished = true;
+      finished = true; line?.finish?.();
       if (!open.length) setImmediate(() => end("onDone"));  // never before finish() itself has returned
     },
     cancel() { end(); },
@@ -294,38 +298,6 @@ function socketSupply(engine, key) {
   };
 }
 
-// UNPROVEN: written from OpenAI's docs of December 2026, never run against the real service (no key here yet).
-// Those docs also say the speech endpoint shuts down on January 6, 2027.
-function openaiLine(key, voice) {
-  const halt = new AbortController();
-  let turn = Promise.resolve();
-  const line = {
-    patience: 10_000, to: null,
-    say(text) {
-      // asked for at once, read in order: the next sentence is on its way while this one is still arriving
-      const asked = fetch("https://api.openai.com/v1/audio/speech", {
-        method: "POST", signal: halt.signal,
-        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "gpt-4o-mini-tts", voice, input: text, response_format: "pcm",
-          instructions: "Warm, close and unhurried, in the middle of a quiet conversation.",
-        }),
-      });
-      asked.catch(() => {});                           // handled below, when its turn comes
-      turn = turn.then(async () => {
-        const r = await asked;
-        // a 401 from OpenAI quotes part of the key, so its text goes nowhere
-        if (r.status === 401) return line.to?.failed("OpenAI: it refused OPENAI_API_KEY");
-        if (!r.ok) return line.to?.failed(`OpenAI: ${(await r.json().catch(() => ({}))).error?.message || "HTTP " + r.status}`);
-        for await (const part of r.body) line.to?.sound(Buffer.from(part));
-        line.to?.sentenceDone();
-      }).catch((e) => line.to?.lost(`OpenAI: ${e.message}`));
-    },
-    hangUp() { line.to = null; halt.abort(); },
-  };
-  return line;
-}
-
 export async function createMouth({ env, engine, voice }) {
   const voices = () => {
     const today = new Date().toISOString().slice(0, 10);
@@ -343,7 +315,7 @@ export async function createMouth({ env, engine, voice }) {
 
   const supplies = {}, live = new Set();
   const supply = (e) => supplies[e] ||= e === "openai"
-    ? { warm() {}, take: (v) => openaiLine(env.OPENAI_API_KEY, v), rest() {} }
+    ? realtimeSupply(env.OPENAI_API_KEY)
     : socketSupply(ENGINES[e], env[ENGINES[e].key]);
   const use = (e, v) => { if (e !== engine) supply(engine).rest(); engine = e; voice = v; return supply(e).warm(v); };
 

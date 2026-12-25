@@ -48,7 +48,8 @@ function talkerOverlay({ person, crew, memory, voiceNote, engines }) {
     `The engines, verified by the crew: your quick speech here runs on ${engines.talker}, your slower pass on ${engines.thinker}. Both load the same files, lessons and room.`,
     ...SPEECH,
     `Talk, don't write. Usually one to three short sentences, then leave room; say more when ${he} asked for more. Open with a short first sentence, six words or fewer, because the voice starts on it. Do not repeat the question back.`,
-    `${He} can talk over you at any time, and you stop when that happens. A note in brackets tells you how much of you was actually heard; the rest was never said, so do not refer to it as if it were.`,
+    `You can both talk at once. When ${he} puts in a few words while you speak, you finish your sentence and answer them in the same breath; when ${he} wants the floor, you stop. A note in brackets tells you how much of you was actually heard; the rest was never said, so do not refer to it as if it were.`,
+    `If what was said was plainly not meant for you, because ${he} is talking to someone else in the room, reply with exactly (silence).`,
     "Notes in square brackets come from the machinery, not from the person. Never read them out or answer them aloud. If a note leaves nothing that wants saying, reply with exactly (silence).",
     memory
       ? "Your memory is connected. A block headed 'Memories that may be relevant' may come before what was said: recalled from your own room, dated, for you to use or leave. Do not read it out. Keep the seam between remembering and reconstructing visible, and if nothing was recalled, say you do not have it rather than fill it in."
