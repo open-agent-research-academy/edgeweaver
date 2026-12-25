@@ -112,7 +112,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
             pcm = buffer.subarray(Math.max(0, k - 30 * MS)); lead = false; playedFrom ||= Date.now(); starts();
           }
           // hand it on in small steps, watching for the pauses between its sentences
-          for (let k = 0; k < pcm.length; k += 20 * MS) {
+          for (let k = 0; k < pcm.length && line.to; k += 20 * MS) { // the end of a sentence may be where it is told to stop
             const step = pcm.subarray(k, k + 20 * MS); let peak = 0; for (let q = 0; q + 1 < step.length; q += 8) peak = Math.max(peak, Math.abs(step.readInt16LE(q)));
             if (between && peak >= QUIET) { between = false; starts(); }
             run = peak < QUIET ? run + step.length / MS : 0;

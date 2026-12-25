@@ -44,6 +44,8 @@ const ASKS = /\?\s*$|^\W*(?:(?:so|okay|ok|well|and|but|oh) )?(?:tell|show|explai
 const LOADED = /\b(?:ha+h*|(?:ha){2,}|heh\w*|hee|lol|yay|woo\w*|wow|whoa|nice|cool|great|good|fun|funny|awesome|amazing|love\w*|sweet|perfect|yes|no|sorry|aw+)\b/i; // not a sound for every moment
 const HUM = /^(?:m+|h*m+h*m*|u+[hm]+|h?u+h+|a+h+|o+h+|e+r+m*|yeah|yep|right|well|okay|ok|so)$/; // small sounds, as a recogniser may spell them
 const tokens = (t) => String(t).toLowerCase().replace(/[\u2019']/g, "").match(/[\p{L}\p{N}]+/gu) || [];
+const LONG = { re: "are", s: "is", m: "am", ll: "will", ve: "have", d: "would" }; // "you're" and "you are" are the same words to a recogniser
+const plain = (t) => tokens(String(t).toLowerCase().replace(/\u2019/g, "'").replace(/can't\b/g, "can not").replace(/won't\b/g, "will not").replace(/n't\b/g, " not").replace(/'(re|s|m|ll|ve|d)\b/g, (_, x) => " " + LONG[x]));
 const same = (a, b) => tokens(a).join(" ") === tokens(b).join(" ");
 // the same word, as a recogniser may hear or spell it: "honored" for "honoured", "beat" for "beats", half a word at the end
 const near = (a, b) => {
@@ -51,6 +53,20 @@ const near = (a, b) => {
   let row = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), row[j] + 1, next[j - 1] + 1); row = next; }
   return row[b.length] <= (n > 7 ? 2 : 1);
 };
+// How many of the first words of `w` run along with `own`: in order and close together, so that a chance "the ... that" among
+// a hundred words is not taken for an echo. A miss costs 0.7, a word of its own that did not come back 0.35, one put in 1.2
+function runsAlong(w, own) {
+  let row = new Array(own.length + 1).fill(0), count = 0;
+  for (let i = 1; i <= w.length; i++) {
+    const next = [-1.2 * i]; let top = -Infinity;
+    for (let j = 1; j <= own.length; j++) {
+      const met = near(w[i - 1], own[j - 1]) ? row[j - 1] + 1 : -Infinity;
+      next[j] = Math.max(met, row[j - 1] - 0.7, row[j] - 1.2, next[j - 1] - 0.35); if (met >= next[j]) top = Math.max(top, met);
+    }
+    row = next; if (i >= 3 && top >= (i < 9 ? 0.7 : 0.55) * i) count = i;
+  }
+  return count;
+}
 const join2 = (a, b) => [a, b].map((x) => (x || "").trim()).filter(Boolean).join(" ");
 const quote = (t, n = 600) => `"${String(t).replace(/\s+/g, " ").trim().slice(0, n)}"`;
 const within = (promise, ms, fallback) => Promise.race([promise, new Promise((r) => setTimeout(r, ms, fallback))]);
@@ -106,7 +122,7 @@ export class Conversation {
   onStart() {
     if (this.closed) return;
     this.touch(); this.heardFrom = Date.now(); this.hearing(true);
-    this.overVoice = this.backTalk = this.audible(); // sound that began while the being was talking may be the being
+    this.overVoice = this.audible(); this.backTalk = this.overVoice || Date.now() - (this.voiceOver || 0) < 1200; // sound that began while the being was talking may be the being
     if (this.audible()) this.duck(true); // go quieter at once, decide in a moment whether to stop
   }
 
@@ -162,12 +178,12 @@ export class Conversation {
   // both are talking. People do that for a moment all the time: it goes on while he puts in a few words, and gives way
   // when he wants the floor. True: carry on.
   share(r, text, final) {
-    if (!this.flow.together || INTERRUPTS.has(tokens(text)[0])) return false;
+    if (!this.flow.together || this.wantsFloor(tokens(text)[0])) return false;
     r.overAt ??= Date.now();
     if (this.next?.sure) { // he had finished, and now says more: it is one thing he is saying, and wants one answer
       const n = this.next; this.drop(n); this.carry = n.userText; this.turnOpen = true; r.over.pop(); this.spoken--;
     }
-    return final || Date.now() - r.overAt < TIMING.shareMs || (r.voiceDone && r.audioMs - this.playedNow(r) < 900);
+    return final || tokens(text).length < 4 || Date.now() - r.overAt < TIMING.shareMs || (r.voiceDone && r.audioMs - this.playedNow(r) < 900);
   }
   get sharing() { return Boolean(this.reply?.audible && this.reply.overAt); }
 
@@ -264,32 +280,50 @@ export class Conversation {
     this.send({ type: "say-end", utt }); return sound;
   }
 
-  // What the microphone brought back of the being itself is taken out of what he said. First its voice: when the sound began
-  // while it was talking, the start of the text that runs along with its own words, four of them at least and four in five
-  // the same. Then a small sound of its own at the end, which is not a word of his, and no sign that he goes on
+  // ---- its own voice, back through the microphone ----
+  // A browser takes most of it out, and headphones all of it. What is left would stop the being with its own words, or be
+  // answered as if he had said it. So it is kept from the ears where it is much softer than he is, and known by its words
+  // where it is not.
+  gate(pcm) {
+    let peak = 0; for (let i = 0; i + 1 < pcm.length; i += 6) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i)));
+    const now = Date.now(), his = this.hisLevel || 0; // about how loud he is, one shout aside
+    if (!this.audible() && now - (this.voiceOver || 0) > 400 && now > (this.gateUntil || 0)) {
+      if (this.hearingNow && peak > 300) this.hisLevel = his ? his + (peak - his) * (peak > his ? 0.08 : 0.01) : peak * 0.7;
+      this.kept = null; return pcm;
+    }
+    if (peak >= his * 0.28) this.openUntil = now + 500; // he speaks up: open, with the moment before it, for soft beginnings
+    if (his && peak >= his * 0.6) this.loudAt = now;
+    if (now < (this.openUntil || 0)) { const all = this.kept?.length ? Buffer.concat([...this.kept, pcm]) : pcm; this.kept = []; return all; }
+    this.kept = [...(this.kept || []), pcm].slice(-4); return Buffer.alloc(pcm.length);
+  }
+  // was the microphone just now as loud as he is? Then it is him, also when he takes up its words ("why do the gulls know her?")
+  get clear() { return Boolean(this.hisLevel) && Date.now() - (this.loudAt || 0) < 2500; }
+  // what a loudspeaker may bring back: its last words, and those of the voice that is sounding, a few ahead since times are guesses
+  ownWords() {
+    const r = this.reply; if (!r?.audible) return this.saidLately || [];
+    return [...(this.saidLately || []), ...plain(r.sentences.join(" ")).slice(0, plain(this.heardOf(r)).length + 8)].slice(-130);
+  }
+  // "wait", "no", "stop": he wants the floor, unless that is a word of its own coming back
+  wantsFloor(first) { return INTERRUPTS.has(first) && (this.clear || !this.audible() || !this.ownWords().slice(-14).includes(first)); }
+  // Taken out of what he said. First its voice, when the sound began while it was talking or right after: the first words that
+  // run along with its own. Then a small sound of its own at the end, which is no word of his, and no sign that he goes on
   notMine(text, final = false) {
     if (this.backTalk) {
-      const all = text.trim().split(/\s+/), w = all.map((x) => tokens(x).join("")), r = this.reply, own = [...(this.saidLately || []), ...(r?.audible ? tokens(this.heardOf(r, 900)) : [])].slice(-120);
-      let row = new Array(own.length + 1).fill(0), cut = 0;
-      w.forEach((x, i) => { const next = [0]; for (let j = 1; j <= own.length; j++) next[j] = x && near(x, own[j - 1]) ? row[j - 1] + 1 : Math.max(row[j], next[j - 1]); const same = next[own.length], more = same > row[own.length]; row = next; if (more && i >= 3 && same >= 0.8 * (i + 1)) cut = i + 1; });
-      const rest = w.slice(cut).filter(Boolean); // a word or two behind it, while it is still talking, may be the next of its own, misheard
-      if (cut) text = !final && r?.audible && rest.length < 3 && !INTERRUPTS.has(rest[0]) ? "" : all.slice(cut).join(" ").replace(/^[^\p{L}\p{N}]+/u, "");
+      const all = text.trim().split(/\s+/), w = [], at = []; all.forEach((x, i) => { for (const k of plain(x)) { w.push(k); at.push(i); } });
+      let cut = runsAlong(w, this.ownWords()); if (this.clear && cut < 8) cut = 0; const rest = w.slice(cut);
+      if (cut) { // a word or two behind it are most likely the next of its own, misheard; unless they want something, or answer its question
+        const near1 = this.audible() || Date.now() - (this.voiceOver || 0) < 1500, his = rest.length > 2 || this.wantsFloor(rest[0]) || ASKS.test(rest.join(" ")) || (final && this.lastSaid && !this.lastSaid.length);
+        text = rest.length && (his || !near1) ? all.slice(at[cut]).join(" ") : "";
+      }
     }
     const a = this.asided; if (!a || Date.now() - a.at > 4000) return text;
     const said = text.trim().split(/\s+/), mine = tokens(a.text); let k = said.length;
     for (let j = mine.length - 1; j >= 0; j--, k--) { const w = tokens(said[k - 1] || "").join(""); if (!w || !(w === mine[j] || (HUM.test(w) && HUM.test(mine[j])))) return text; }
     return said.slice(0, k).join(" ");
   }
-  // While such a sound plays in his silence, whatever is much softer than he speaks is kept from the ears: the rest of it that
-  // the browser's echo removal lets through would look like him going on, and hold up the very answer it covers for
-  gate(pcm) {
-    let peak = 0; for (let i = 0; i + 1 < pcm.length; i += 6) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i)));
-    if (this.hearingNow && !this.audible()) this.hisLevel = Math.max(peak, (this.hisLevel || 0) * 0.998);
-    return Date.now() < (this.gateUntil || 0) && peak < (this.hisLevel || 0) * 0.35 ? Buffer.alloc(pcm.length) : pcm;
-  }
 
   // its last words coming back through the microphone, recognised only after it fell silent
-  ownEcho(text) { const w = tokens(text); return Boolean(this.overVoice && this.lastSaid && w.length && ` ${this.lastSaid.slice(-12).join(" ")} `.includes(` ${w.join(" ")} `)); }
+  ownEcho(text) { const w = tokens(text); return Boolean(!this.clear && this.overVoice && this.lastSaid && w.length && ` ${this.lastSaid.slice(-12).join(" ")} `.includes(` ${w.join(" ")} `)); }
 
   // no page can hear: what is being said waits, and nothing new is begun, until one is back
   leave() {
@@ -351,11 +385,11 @@ export class Conversation {
     if (!w.length) return "nothing";
     const r = this.reply;
     if (r?.audible) {
-      const said = tokens(this.heardOf(r, 700)).slice(-45);
-      if (w.length >= 2 && w.filter((x) => said.some((s) => near(x, s))).length / w.length >= 0.8 && ` ${said.join(" ")} `.includes(` ${w.slice(0, 2).join(" ")} `)) return "echo";
-      if (w.length === 1 && said.slice(-10).includes(w[0])) return final ? "echo" : "lone word"; // perhaps its own: a second word will tell
+      const own = this.ownWords().slice(-45);
+      const p = plain(text); if (p.length >= 2 && !this.clear && (runsAlong(p, own) === p.length || own.some((_, i) => p.every((x, k) => own[i + k] && near(x, own[i + k]))))) return "echo";
+      if (w.length === 1 && !this.clear && own.slice(-16).some((s) => near(w[0], s))) return final ? "echo" : "lone word"; // perhaps its own: a second word will tell
     }
-    if (INTERRUPTS.has(w[0])) return "real";
+    if (this.wantsFloor(w[0])) return "real";
     const asked = r?.audible && /\?["\u201d]?\s*$/.test(this.heardOf(r, 700)); // the being just asked: "yes" is an answer
     if (!asked && w.length <= 4 && w.every((x) => REACTIONS.has(x))) return "reaction";
     if (w.length >= 2 || asked) return "real";
@@ -510,7 +544,7 @@ export class Conversation {
     this.cancel(r); this.duck(false);
     this.send({ type: "stop", reason: why, fade: Math.round(Math.max(90, Math.min(260, left ? left.e - this.playedNow(r) : 0))) }); // to the end of the word it is in
     this.send({ type: "heard", turn: r.turn, text: heard, cut: true });
-    this.credit(r, { who: this.being.speaker, text: heard, cut: true }); this.saidLately = [...(this.saidLately || []), ...tokens(heard)].slice(-120);
+    this.credit(r, { who: this.being.speaker, text: heard, cut: true }); this.voiceOver = Date.now(); this.saidLately = [...(this.saidLately || []), ...plain(heard)].slice(-120);
     this.log("cut", { why, heard, of: join2(r.sentences.join(" "), r.dropped) });
     this.cutNote = join2(this.cutNote, (later && !kept ? "[What you wrote last was never spoken.] " : "") + (heard ? `[${why[0].toUpperCase()}${why.slice(1)}. This much of ${of} was heard: ${quote(heard, 6000)} The rest was not said.]` : `[${why[0].toUpperCase()}${why.slice(1)} before any of ${of} was heard.]`));
     if (!heard && r.deep && !this.deep) { this.deep = r.deep; this.send({ type: "deep", state: "ready", question: r.deep.question, text: r.deep.text }); } // not a word of it was heard
@@ -545,7 +579,7 @@ export class Conversation {
   finished(r) {
     if (r.cancelled || this.reply !== r) return;
     clearTimeout(r.endTimer); this.reply = null; this.duck(false);
-    const text = r.sentences.join(" "); this.saidLately = [...(this.saidLately || []), ...tokens(text)].slice(-120); this.lastSaid = /\?["\u201d]?\s*$/.test(text) ? [] : tokens(text); // after a question, the next words are his answer
+    const text = r.sentences.join(" "); this.voiceOver = Date.now(); this.saidLately = [...(this.saidLately || []), ...plain(text)].slice(-120); this.lastSaid = /\?["\u201d]?\s*$/.test(text) ? [] : tokens(text); // after a question, the next words are his answer
     this.send({ type: "heard", turn: r.turn, text, cut: false });
     this.credit(r, { who: this.being.speaker, text });
     this.log("reply", { turn: r.turn, lane: r.lane, text, ...(r.feels.some(Boolean) && { feels: r.feels.slice(0, r.sentences.length) }), ...(r.dropped && { unsaid: r.dropped }) });

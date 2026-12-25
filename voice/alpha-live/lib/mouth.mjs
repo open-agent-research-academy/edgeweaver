@@ -451,8 +451,8 @@ function sideBySide(take, kind) {
   };
   const pass = () => {
     while (queue.length) {
-      const turn = queue[0];
-      while (turn.early.length && !turn.enough) { turn.heard = true; all.to?.sound(turn.early.shift()); }
+      const turn = queue[0]; if (!all.to) return void (queue.length = 0); // hung up: nobody is left to hear the rest
+      while (turn.early.length && !turn.enough) { const pcm = turn.early.shift(); turn.heard = true; all.to?.sound(pcm); }
       if (!turn.over && !turn.enough) return;
       queue.shift(); all.to?.sentenceDone();
     }
