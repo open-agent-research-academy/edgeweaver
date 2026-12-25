@@ -87,7 +87,7 @@ export class LiveTalk {
     if (m.type === "session.input_transcript.delta") return this.words(m.delta || "");
     if (m.type === "session.usage.updated") { this.seconds = m.usage?.seconds ?? this.seconds; return; }
     if (m.type === "session.delegation.created") { this.settle(); return void this.think(this.lastUser || "the last thing that was said", m.delegation.id); }
-    if (m.type === "session.closed") { this.seconds = m.usage?.seconds ?? this.seconds; if (m.reason && m.reason !== "close_requested" && !this.ending) this.why = `OpenAI ended it: ${m.reason}`; else this.closed = true; return this.ws.close(); }
+    if (m.type === "session.closed") { this.seconds = m.usage?.seconds ?? this.seconds; if (this.ending || m.reason === "close_requested") this.closed = true; else this.why = `OpenAI ended it: ${m.reason || "no reason given"}`; return this.ws.close(); }
     if (m.type === "error") { this.log("error", { error: m.error?.message }); if (!this.at) this.why = m.error?.message; }
   }
   sound(pcm) {
@@ -133,10 +133,10 @@ export class LiveTalk {
   newMind() {}
   end(why = "he ended it") { return (this.ending ??= this.close(why)); }
   async close(why) {
+    if (why === "it could not start") { this.send({ type: "ended" }); this.page = () => {}; } // told now: by the time this session is closed the page may be in its next talk
     this.settle(); this.rest(); this.log("end", { why, turns: this.spoken }); this.deep?.run?.cancel(); clearTimeout(this.hush);
     if (this.ws?.readyState === WebSocket.OPEN) { const over = new Promise((r) => { this.gone = r; setTimeout(r, 9000).unref(); }); this.tell({ type: "session.close", event_id: "close" }); await over; }
-    this.closed = true; clearInterval(this.beat); this.ws?.terminate(); this.log("billed", { seconds: this.seconds, model: this.model }); if (why === "it could not start") return; // the page knows, and may be in its next talk
-    this.setState("idle");
+    this.closed = true; clearInterval(this.beat); this.ws?.terminate(); this.setState("idle"); this.log("billed", { seconds: this.seconds, model: this.model });
     this.away = false; this.send({ type: "saved", mode: "off", ok: false, note: "there is no memory in this session" }); this.send({ type: "ended" });
   }
 }

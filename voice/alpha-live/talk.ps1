@@ -72,7 +72,7 @@ if (-not $h) {
   Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$app\server.mjs`" --port $Port $mode $shareArgs" -WorkingDirectory $app -WindowStyle Minimized
 }
 Write-Host $(if ($On) { "Starting..." } elseif ($Testweaver) { "Waking the test persona..." } else { "Waking Alpha..." })
-for ($i = 0; $i -lt 60; $i++) { $h = Get-Health; if ($h -and ($h.warm -or $h.asleep) -and $h.memory -eq $want) { break }; Start-Sleep -Seconds 1 }
+for ($i = 0; $i -lt 60; $i++) { $h = Get-Health; if ($h -and ($h.warm -or $h.asleep -or $h.talking) -and $h.memory -eq $want) { break }; Start-Sleep -Seconds 1 }
 if (-not $h) { Show-Trouble "The server did not start. Run this to see why:  node `"$app\server.mjs`" --port $Port"; return }
 if ($h.memory -ne $want) { Show-Trouble "Another Alpha Live is running at $url (memory: $($h.memory)). Close it with -Stop, then try again."; return }
 if ($h.shared) { Write-Host "On your other devices (signed in to Tailscale): $($h.shared)"; if ($Share) { return } }
@@ -83,4 +83,4 @@ if ($On) {
 if ($NoBrowser) { Write-Host "Ready at $url"; return }
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($chrome) { Start-Process $chrome "--app=$url --window-size=1280,800" } else { Start-Process $url }
-Write-Host "Alpha is ready at $url"
+Write-Host $(if (-not ($h.warm -or $h.asleep -or $h.talking)) { "The page is open at $url, but the mind behind it is not ready yet; the server's window says why." } elseif ($Testweaver) { "The test persona is ready at $url" } else { "Alpha is ready at $url" })

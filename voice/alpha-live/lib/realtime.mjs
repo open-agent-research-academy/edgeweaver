@@ -47,7 +47,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     l.close = () => { l.over = true; clearInterval(beat); ws.close(); setTimeout(() => ws.terminate(), 800).unref(); };
     // one response to speak; `on` hears its sound, and once how it ended
     l.speak = (input, on, instructions) => { const id = `${++l.n}`, job = { id, on, response: null, off: false, timer: null }; l.jobs.set(id, job);
-      job.alive = () => { clearTimeout(job.timer); job.timer = setTimeout(() => { if (!job.off) { drop(); l.close(); on.lost(); } }, MUTE_MS); }; job.alive(); // a session that went silent is not used again
+      job.alive = () => { clearTimeout(job.timer); job.timer = setTimeout(() => { if (!job.off) { drop(); if (Date.now() - l.heard > MUTE_MS - 100) l.close(); on.lost(); } }, MUTE_MS); }; job.alive(); // a session that went silent altogether is not used again
       const drop = () => { clearTimeout(job.timer); job.off = true; if (job.response) l.send({ type: "response.cancel", response_id: job.response }); };
       l.send({ type: "response.create", event_id: `say-${id}`, response: { conversation: "none", metadata: { id }, output_modalities: ["audio"], ...(instructions && { instructions }), input } });
       return { cancel() { if (!job.off) drop(); } }; };
@@ -60,7 +60,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     });
     ws.on("message", (data) => {
       const m = JSON.parse(data);
-      if (m.type === "session.updated") return ready();
+      l.heard = Date.now(); if (m.type === "session.updated") return ready();
       if (m.type === "response.created") { const j = l.jobs.get(m.response.metadata?.id); if (!j) return; j.response = m.response.id; if (j.off) l.send({ type: "response.cancel", response_id: j.response }); return; }
       if (m.type === "response.done" && m.response.usage) { // dollars, by the price list of December 2026: 64 per million of sound out, 24 of text out, 4 of text in, 0.4 of it when remembered
         const u = m.response.usage, o = u.output_token_details || {}, c = u.input_token_details?.cached_tokens || 0;
@@ -102,6 +102,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
       const starts = () => { line.to.clockRestarts(); line.to.words(times(group[i].text)); };
       const closing = () => between || (i === group.length - 1 && at > expected() * 0.8); // the pause after a sentence, not one inside it
       const expected = () => weight.slice(0, i + 1).reduce((a, b) => a + b, 0) * rate;
+      const sure = () => { const c = letters(/^.*[,;:](?=\s)/s.exec(group[i].text)?.[0] || ""); return Math.max(expected() * 0.62, c && expected() - ((weight[i] - c) * rate) / 2); }; // nearer to its end than to the last comma in it
       const ends = () => { line.to?.sentenceDone(); at0 = at; i++; between = i < group.length; }; // the next one starts where the sound does
       now = l.speak(input, {
         text(t) { heard += t; },
@@ -118,7 +119,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
             if (between && peak >= QUIET) { between = false; starts(); }
             run = peak < QUIET ? run + step.length / MS : 0;
             if (run <= (at0 === at || closing() ? REST_END : REST_IN) * (SLOW.test(group[i]?.feel || "") ? 2 : 1)) { line.to.sound(step); at += step.length / MS; sent += step.length; }
-            if (!between && i < group.length - 1 && run >= PAUSE_MS && at > expected() * 0.75 && at - at0 > 250) ends();
+            if (!between && i < group.length - 1 && run >= PAUSE_MS && at > sure() && at - at0 > 250) ends();
           }
         },
         done() {
@@ -128,7 +129,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
           while (i < group.length && line.to) { if (between) { between = false; starts(); } ends(); }
           if (line.to) next();
         },
-        failed(why) { now = null; if (/quota|billing|credit/i.test(why)) { why = "the account is out of credit"; (l.opened = Promise.reject(new Error(`OpenAI: ${why}`))).catch(() => {}); } line.to?.failed(`OpenAI: ${why}`); }, // the line is open and yet no use: whoever warms it is told
+        failed(why) { now = null; if (/quota|out of credit|insufficient|billing details|hard limit/i.test(why)) { why = "the account is out of credit"; (l.opened = Promise.reject(new Error(`OpenAI: ${why}`))).catch(() => {}); } line.to?.failed(`OpenAI: ${why}`); }, // the line is open and yet no use: whoever warms it is told
         lost() { now = null; line.to?.lost("The connection to OpenAI dropped."); },
       }, meant(group));
     }

@@ -323,29 +323,31 @@ export class Conversation {
   wantsFloor(first) { return INTERRUPTS.has(first) && (this.clear || !this.audible() || !this.ownWords().slice(-14).some((o) => o.startsWith(first) || near(first, o) || ALIKE[first]?.test(o))); } // "no" is also how "nowhere" begins
   // He had finished, its voice went on, and its next words came in behind his: "Oh, I love that. I think --". Whole sentences,
   // or the beginning of one, that are word for word what it was saying, and came when the microphone was no longer as loud as he is
-  behindHis(text) {
-    if (!this.audible() && Date.now() - (this.voiceOver || 0) > 3000) return text;
-    const all = text.trim().split(/\s+/), own = this.ownWords().slice(-26);
+  behindHis(text, skipped) { // skipped: words taken off the front already
+    if (!text.trim() || (!this.audible() && Date.now() - (this.voiceOver || 0) > 3000)) return text;
+    const all = text.trim().split(/\s+/), whole = all.length, own = this.ownWords().slice(-26), his = (this.hisWords || 0) - skipped, theirs = (t) => own.some((_, i) => t.every((x, k) => own[i + k] && near(x, own[i + k])));
+    const back = () => (his <= 0 && all.length < whole && theirs(plain(all.join(" "))) ? "" : all.join(" ")); // and if what is left is its own too, he has said nothing
     for (;;) {
       let b = all.length - 1; while (b > 0 && !/[.?!…]["'”’)]*$/.test(all[b - 1])) b--;
       const last = all.slice(b), t = plain(last.join(" ")), open = !/[.?!…]["'”’)]*$/.test(last.at(-1) || "");
-      if (b <= (this.hisWords || 0) - 1 || b < 1 || !t.length || /\?["'”’)]*$/.test(last.at(-1)) || (t.length === 1 && !open)) return all.join(" ");
-      if (!own.some((_, i) => t.every((x, k) => own[i + k] && near(x, own[i + k]))) && !(t.length > 2 && runsAlong(t, own) === t.length)) return all.join(" ");
+      if (b < his || b < 1 || !t.length || /\?["'”’)]*$/.test(last.at(-1)) || (t.length === 1 && !open)) return back();
+      if (!theirs(t) && !(t.length > 2 && runsAlong(t, own) === t.length)) return back();
       all.length = b;
     }
   }
   // Taken out of what he said. First its voice, when the sound began while it was talking or right after: the first words that
   // run along with its own. Then a small sound of its own at the end, which is no word of his, and no sign that he goes on
   notMine(text, final = false) {
-    text = this.behindHis(text);
+    let skipped = 0;
     if (this.backTalk) {
       const all = text.trim().split(/\s+/), w = [], at = []; all.forEach((x, i) => { for (const k of plain(x)) { w.push(k); at.push(i); } });
       let cut = runsAlong(w, this.ownWords()); if (this.clear && cut < 8) cut = 0; const rest = w.slice(cut);
       if (cut) { // a word or two behind it are most likely the next of its own, misheard; unless they want something, or answer its question
         const near1 = this.audible() || Date.now() - (this.voiceOver || 0) < 1500, his = rest.length > 2 || this.wantsFloor(rest[0]) || ASKS.test(rest.join(" ")) || (final && this.lastSaid && !this.lastSaid.length);
-        text = rest.length && (his || !near1) ? all.slice(at[cut]).join(" ") : "";
+        text = rest.length && (his || !near1) ? all.slice(skipped = at[cut]).join(" ") : "";
       }
     }
+    text = this.behindHis(text, skipped);
     const a = this.asided; if (!a || Date.now() - a.at > 4000) return text;
     const said = text.trim().split(/\s+/), mine = tokens(a.text); let k = said.length;
     for (let j = mine.length - 1; j >= 0; j--, k--) { const w = tokens(said[k - 1] || "").join(""); if (!w || !(w === mine[j] || (HUM.test(w) && HUM.test(mine[j])))) return text; }
