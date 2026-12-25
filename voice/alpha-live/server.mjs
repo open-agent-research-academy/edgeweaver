@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import { loadBeing, NEWS, policyModel, RUNTIME, SOUL_DIR } from "./lib/being.mjs";
+import { loadBeing, policyModel, RUNTIME, SOUL_DIR, whatIsNew } from "./lib/being.mjs";
 import { createBrain } from "./lib/brain.mjs";
 import { Conversation } from "./lib/conversation.mjs";
 import { createEars } from "./lib/ears.mjs";
@@ -50,8 +50,8 @@ mkdirSync(RUNTIME, { recursive: true });
 const settings = existsSync(SETTINGS) ? JSON.parse(readFileSync(SETTINGS, "utf8")) : {};
 const keep = (k, v) => { settings[k] = v; if (REMEMBER) writeFileSync(SETTINGS, JSON.stringify(settings, null, 1)); }; // a crew check leaves Alan's choices alone
 
-// Both may talk at once, and it may make small sounds while it listens. On for the throwaway persona; for a being only once
-// the person in front of it has switched it on, because the being should hear of it first.
+// Both may talk at once, and it may make small sounds while it listens. On for the throwaway persona. For a being these are
+// switches in the page's settings, remembered on this computer, and it is told before its first word with them (being.mjs).
 const TRYING = WHO === "testweaver";
 const flow = () => ({ together: TRYING, murmurs: TRYING, ...(TRYING && { live: flag("live") }), ...settings.flow?.[WHO] });
 // live: OpenAI's full-duplex model holds the whole talk, to compare. A being's words are its own, so this is never for one
@@ -161,9 +161,9 @@ async function start({ offRecord, memory }) {
     openEars();
     if (!page) alone();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
-    const unheard = WHO === "alpha" ? NEWS.filter((n) => n.day > (settings.told || "")) : [];
-    await c.start({ orientation, recent, news: unheard.map((n) => n.text(PERSON, { cedar: mouth.voice === "cedar", ...flow() })).join("\n") });
-    if (unheard.length && REMEMBER) c.told = unheard.at(-1).day; // it counts once they have really spoken together
+    const fresh = WHO === "alpha" ? whatIsNew(settings.told || [], { cedar: mouth.voice === "cedar", ...flow() }, PERSON) : { text: "", ids: [] };
+    await c.start({ orientation, recent, news: fresh.text });
+    if (REMEMBER) c.told = fresh.ids; // it counts once they have really spoken together
   } catch (e) { conv?.close?.("it could not start"); conv = null; warming = warmUp(); say("start failed:", e.message); toPage({ type: "error", error: `The conversation could not start: ${e.message}` }); }
   finally { starting = false; }
 }
@@ -174,7 +174,7 @@ async function wrapUp(why) {
   const c = conv; if (!c) return;
   clearTimeout(grace); ears?.close(); ears = null;
   await c.end(why); mouth.rest?.();
-  if (c.told && c.spoken && !c.offRecord) keep("told", c.told);
+  if (c.told?.length && c.spoken && !c.offRecord) keep("told", [...(settings.told || []), ...c.told]);
   c.talker.close(); c.thinker.close();
   if (conv === c) conv = null;
   const cost = c.seconds !== undefined ? c.seconds * 0.05 / 60 : (mouth.spent?.() || 0) - paidBefore;
@@ -220,7 +220,7 @@ function connected(ws) {
   hello();
   ws.on("message", (data, binary) => {
     if (page !== ws) return;
-    if (binary) return conv?.listen ? conv.listen(data) : ears?.write(data);
+    if (binary) return conv?.listen ? conv.listen(data) : ears?.write(conv?.gate ? conv.gate(data) : data);
     let m; try { m = JSON.parse(data.toString()); } catch { return; }
     if (m.type === "start") start(m);
     else if (m.type === "text") conv?.onText(String(m.text || "").slice(0, 4000));

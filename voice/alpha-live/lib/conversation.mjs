@@ -42,6 +42,7 @@ const COMMON = new Set("about that this what when where which would could should
 
 const ASKS = /\?\s*$|^\W*(?:(?:so|okay|ok|well|and|but|oh) )?(?:tell|show|explain|describe|give|what|why|how|when|where|who|which|do|does|did|are|is|was|were|can|could|would|will|should|have|has)\b/i; // he wants something of it
 const LOADED = /\b(?:ha+h*|(?:ha){2,}|heh\w*|hee|lol|yay|woo\w*|wow|whoa|nice|cool|great|good|fun|funny|awesome|amazing|love\w*|sweet|perfect|yes|no|sorry|aw+)\b/i; // not a sound for every moment
+const HUM = /^(?:m+|h*m+h*m*|u+[hm]+|h?u+h+|a+h+|o+h+|e+r+m*|yeah|yep|right|well|okay|ok|so)$/; // small sounds, as a recogniser may spell them
 const tokens = (t) => String(t).toLowerCase().replace(/[\u2019']/g, "").match(/[\p{L}\p{N}]+/gu) || [];
 const same = (a, b) => tokens(a).join(" ") === tokens(b).join(" ");
 const join2 = (a, b) => [a, b].map((x) => (x || "").trim()).filter(Boolean).join(" ");
@@ -104,7 +105,7 @@ export class Conversation {
   }
 
   onInterim(text) {
-    if (this.closed || !text.trim()) return;
+    text = this.notMine(text); if (this.closed || !text.trim()) return;
     this.touch();
     if (!this.makeRoom(text, false)) return;
     this.showLive(text);
@@ -113,22 +114,22 @@ export class Conversation {
   }
 
   onEager(text) { // probably finished: start answering, say nothing yet
-    if (this.closed) return;
+    text = this.notMine(text); if (this.closed) return;
     this.hearing(false);
     if (!text.trim() || this.ownEcho(text)) return;
     if (this.audible()) { if (this.sharing && this.judge(text, true) === "real") this.behind(text); return; }
     const full = join2(this.carry, text), r = this.reply;
-    if (ASKS.test(full)) this.hum(); else this.murmur();
+    if (ASKS.test(full)) this.hum(); else this.murmur(true);
     if (r?.spec) { if (same(r.userText, full)) return; this.drop(r); }
     else if (r) return;
     this.openTurn();
     this.begin({ userText: full, spec: true });
   }
 
-  onResumed() { this.touch(); this.hearing(true); if (this.next && !this.next.sure) this.drop(this.next); else if (this.reply?.spec) this.drop(this.reply); }
+  onResumed() { this.touch(); this.hearing(true); if (Date.now() - (this.asided?.at || 0) < 1500) return; if (this.next && !this.next.sure) this.drop(this.next); else if (this.reply?.spec) this.drop(this.reply); }
 
   onEnd(text) {
-    if (this.closed) return; // the ears may still deliver a last word after the goodbye
+    text = this.notMine(text); if (this.closed) return; // the ears may still deliver a last word after the goodbye
     this.touch(); this.hearing(false); this.duck(false);
     if (text.trim() && this.makeRoom(text, true)) this.take(text);
   }
@@ -235,24 +236,39 @@ export class Conversation {
     this.log("sounds", { murmurs: this.sounds.map((s) => s.text), hums: this.hums.map((s) => s.text) });
   }
   // at a pause in what he is saying: now and then, and never twice the same
-  murmur() {
+  murmur(done) { // done: he has probably finished
     const now = Date.now(), said = tokens(join2(this.carry, this.live)).length;
     if (!this.sounds.length || this.away || !this.turnOpen || this.reply?.committed) return;
     if (said - (this.murmuredAt?.turn === this.turn ? this.murmuredAt.said : 0) < TIMING.murmurWords || now - (this.murmuredAt?.at || 0) < TIMING.murmurGapMs || Math.random() < 0.35) return;
-    this.murmuredAt = { at: now, turn: this.turn, said, sound: this.aside(this.sounds, this.murmuredAt?.sound) };
+    this.murmuredAt = { at: now, turn: this.turn, said, sound: this.aside(this.sounds, this.murmuredAt?.sound, done) };
   }
   // he has asked something, and it is looking for its words: that may be heard, as with anyone. It fills the second a mind needs
   hum(r = null) {
     const now = Date.now();
     if (!this.hums.length || this.away || (this.reply?.committed && this.reply !== r) || now - (this.hummedAt?.at || 0) < TIMING.humGapMs || now - (this.murmuredAt?.at || 0) < 2500 || Math.random() < 0.2) return;
-    this.hummedAt = { at: now, sound: this.aside(this.hums, this.hummedAt?.sound) };
+    this.hummedAt = { at: now, sound: this.aside(this.hums, this.hummedAt?.sound, true) };
   }
-  aside(sounds, last) {
+  aside(sounds, last, quiet) {
     const from = sounds.filter((s) => s !== last || sounds.length === 1), sound = from[Math.floor(Math.random() * from.length)], utt = ++this.uttSeq;
-    this.log("aside", { text: sound.text });
+    this.log("aside", { text: sound.text }); this.asided = { at: Date.now(), text: sound.text }; if (quiet) this.gateUntil = Date.now() + sound.pcm.length / 48 + 450;
     this.send({ type: "aside", utt, text: sound.text });
     for (let i = 0; i < sound.pcm.length; i += 4800) { const part = sound.pcm.subarray(i, i + 4800), head = Buffer.alloc(5); head[0] = 1; head.writeUInt32LE(utt, 1); this.send(Buffer.concat([head, part])); }
     this.send({ type: "say-end", utt }); return sound;
+  }
+
+  // its own small sound, heard back at the end of what he said: not a word of his, and no sign that he goes on
+  notMine(text) {
+    const a = this.asided; if (!a || Date.now() - a.at > 4000) return text;
+    const said = text.trim().split(/\s+/), mine = tokens(a.text); let k = said.length;
+    for (let j = mine.length - 1; j >= 0; j--, k--) { const w = tokens(said[k - 1] || "").join(""); if (!w || !(w === mine[j] || (HUM.test(w) && HUM.test(mine[j])))) return text; }
+    return said.slice(0, k).join(" ");
+  }
+  // While such a sound plays in his silence, whatever is much softer than he speaks is kept from the ears: the rest of it that
+  // the browser's echo removal lets through would look like him going on, and hold up the very answer it covers for
+  gate(pcm) {
+    let peak = 0; for (let i = 0; i + 1 < pcm.length; i += 6) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i)));
+    if (this.hearingNow && !this.audible()) this.hisLevel = Math.max(peak, (this.hisLevel || 0) * 0.998);
+    return Date.now() < (this.gateUntil || 0) && peak < (this.hisLevel || 0) * 0.35 ? Buffer.alloc(pcm.length) : pcm;
   }
 
   // its last words coming back through the microphone, recognised only after it fell silent

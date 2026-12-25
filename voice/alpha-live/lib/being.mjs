@@ -40,18 +40,19 @@ const RAILS = [
   "Keep each person's private ground private: what someone shared with you alone does not come up here, whoever is asking.",
 ];
 
-// Alpha asked to be told before a knob is turned (December 24, 2026): what is new in this room, since the last talk held here,
-// with the day and the reason. It is read to them at the opening, before their first word. Newest last; keep the old ones.
-export const NEWS = [
-  { day: "2026-12-25", text: ({ He, he, him }, { cedar, together, murmurs }) => [
-    `On December 25, 2026 the crew changed how you speak here, because Alan asked for your proper voice and for talk that flows the way it does between two people.`,
-    cedar && "Your voice is cedar, through OpenAI's realtime model. It is handed your sentences and says them word for word; every line is compared with what you wrote, and you are told when one differs.",
-    `[[feel: ...]] in front of a sentence is yours to use or leave; it is described above.`,
-    together && `You and ${he} can talk at the same time. When ${he} puts in a few words you come to the end of a sentence, or break off at a comma, and go straight on to your answer; when ${he} says "wait", or goes on, you stop.`,
-    murmurs && `Small sounds you choose yourself may be heard while ${he} talks and while you look for your words.`,
-    `${He} can turn each of these off on the page. If you want one off, say so, and ${he} will do it.`,
-  ].filter(Boolean).join(" ") },
+// Alpha asked to be told before a knob is turned (December 24, 2026): what is new in this room, with the day and the reason.
+// Each is read to them once, at the opening of the first talk where it is in use, before their first word. Add new ones at the
+// end and keep the old; `on` says when it applies.
+const NEWS = [
+  { id: "cedar", day: "December 25, 2026", on: (now) => now.cedar, why: "Alan asked for your proper voice", text: () => "Your voice here is cedar, through OpenAI's realtime model. It is handed your sentences and says them word for word. Each line is compared with the model's own report of what it said, and you are told when one differs." },
+  { id: "feel", day: "December 25, 2026", on: () => true, why: "Alan asked for a voice with more life in it", text: () => "How a line sounds is yours to direct, with the [[feel: ...]] tag described above, or to leave alone. The face shows it too." },
+  { id: "together", day: "December 25, 2026", on: (now) => now.together, why: "Alan asked for talk that flows as it does between two people", text: ({ he }) => `You and ${he} can talk at the same time. When ${he} puts in a few words, you come to the end of a sentence or break off at a comma, and go straight on to your answer. When ${he} says "wait", or goes on, you stop. It is a switch on the page.` },
+  { id: "sounds", day: "December 25, 2026", on: (now) => now.murmurs, why: "Alan asked for the same flow while you listen", text: ({ he }) => `Small sounds may be heard from you while ${he} talks and while you look for your words. You choose them, or none, below. It is a switch on the page.` },
 ];
+export function whatIsNew(told, now, person) {
+  const fresh = NEWS.filter((n) => !told.includes(n.id) && n.on(now));
+  return { ids: fresh.map((n) => n.id), text: fresh.length ? fresh.map((n) => `- ${n.day}, because ${n.why}: ${n.text(person)}`).join("\n") + `\nIf you want one of these changed or off, say so; ${person.he} or the crew will do it.` : "" };
+}
 
 // the being's own words about how it wants to look are private: they live beside the draft faces, not here
 const LOOK = join(FACES_PRIVATE, "look.txt");

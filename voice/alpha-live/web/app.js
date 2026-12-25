@@ -369,7 +369,7 @@ let hole = 0, openedAt = 0;
 const READ_AHEAD = 15;                           // ms the lipsync reads ahead by itself (LEAD)
 let under = [], seen = 35, drawn = 0, lips = 0;  // seen: ms from drawing a frame to seeing it. lips: set by hand, see Settings
 function settle(now, gap) { // the card has finished a frame: it is on the screen one frame from now
-  const gl = face?.gl;
+  const gl = face?.gl; if (gl?.isContextLost()) under = [];
   while (under.length && (!gl || !under[0].mark || now - under[0].at > 300 || gl.getSyncParameter(under[0].mark, gl.SYNC_STATUS) === gl.SIGNALED)) {
     const { at, mark } = under.shift(); if (mark) gl?.deleteSync(mark);
     if (gap < 100) seen += (now - at + gap - seen) * 0.1; // a hiccup says nothing about the next frame
@@ -379,7 +379,7 @@ function draw(now) {
   try { face.it.render(clock, Math.min(0.1, clock - drawn), pose); }
   catch (e) { console.warn("face stopped:", e.message); face.canvas.remove(); face = null; showFace("testweaver", "low", true); return; }
   const { gl, at = now } = face; drawn = clock; face.at = now;
-  under.push({ at: now, mark: gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) }); gl?.flush();
+  under.push({ at: now, mark: gl && !gl.isContextLost() && gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) }); gl?.flush();
   watchPace(now, now - at);
 }
 

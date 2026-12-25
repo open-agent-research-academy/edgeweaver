@@ -23,7 +23,14 @@ const QUIET = 380, PAUSE_MS = 130;   // a pause in the sound: this soft, for thi
 
 // Short on purpose. Longer directions ("unhurried", "never like a narrator", "let the feeling move your pace") made it careful:
 // 150 words a minute with long pauses, against 200 with this, and less movement in the pitch. People talk at about 200.
-const HOW = "Say each line exactly as written and nothing else, warmly and naturally, like a person talking to a friend. Words in [square brackets] say how; never say them.";
+const HOW = "Say each line exactly as written and nothing else, warmly and naturally, like a person talking to a friend.";
+// How the being means it goes beside the words, never among them. Written in front of a line, in brackets, it was read aloud
+// once in 67 recordings ("quiet and tender that must have been hard for you"), and the model's own report did not say so.
+const meant = (group) => {
+  const feels = group.map((x) => String(x.feel || "").replace(/[[\]"\s]+/g, " ").trim()); if (!feels.some(Boolean)) return undefined;
+  const how = feels.every((f) => f === feels[0]) ? feels[0] : feels.map((f, i) => `sentence ${i + 1}, ${f || "plainly"}`).join("; ");
+  return `${HOW} Let your voice show how it is meant: ${how}. That is only for you to act; not a word of it is said.`;
+};
 const SPEED = 1.08;
 const REST_IN = 240, REST_END = 400, SLOW = /slow|quiet|heavy|whisper|pause|tender|grave|sad|careful|weigh/i; // no pause longer than this inside a sentence or after it, unless the being asked for slowness
 
@@ -39,10 +46,10 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
     l.send = (o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
     l.close = () => { l.over = true; clearInterval(beat); ws.close(); setTimeout(() => ws.terminate(), 800).unref(); };
     // one response to speak; `on` hears its sound, and once how it ended
-    l.speak = (input, on) => { const id = `${++l.n}`, job = { id, on, response: null, off: false, timer: null }; l.jobs.set(id, job);
+    l.speak = (input, on, instructions) => { const id = `${++l.n}`, job = { id, on, response: null, off: false, timer: null }; l.jobs.set(id, job);
       job.alive = () => { clearTimeout(job.timer); job.timer = setTimeout(() => { if (!job.off) { drop(); on.lost(); } }, MUTE_MS); }; job.alive();
       const drop = () => { clearTimeout(job.timer); job.off = true; if (job.response) l.send({ type: "response.cancel", response_id: job.response }); };
-      l.send({ type: "response.create", event_id: `say-${id}`, response: { conversation: "none", metadata: { id }, output_modalities: ["audio"], input } });
+      l.send({ type: "response.create", event_id: `say-${id}`, response: { conversation: "none", metadata: { id }, output_modalities: ["audio"], ...(instructions && { instructions }), input } });
       return { cancel() { if (!job.off) drop(); } }; };
     const byResponse = (id) => { for (const j of l.jobs.values()) if (j.response === id) return j; };
     ws.on("open", () => {
@@ -85,7 +92,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
       breathe(group);
     };
     function breathe(group) {
-      const text = group.map((x) => `${x.feel ? `[${x.feel}] ` : ""}${x.text}`).join(" "), input = [];
+      const text = group.map((x) => x.text).join(" "), input = [];
       const say = (t) => ({ type: "message", role: "user", content: [{ type: "input_text", text: t }] });
       if (said.length) input.push(say(`For the feeling only, not to be said: you have just said "${said.slice(-3).join(" ")}" and go on in the same breath.`)); // what the person said stays here; the voice does not need it
       input.push(say(`Say exactly: ${text}`));
@@ -122,7 +129,7 @@ export function realtimeSupply(key, { model = MODEL, url = "wss://api.openai.com
         },
         failed(why) { now = null; line.to?.failed(`OpenAI: ${/quota|billing|credit/i.test(why) ? "the account is out of credit" : why}`); },
         lost() { now = null; line.to?.lost("The connection to OpenAI dropped."); },
-      });
+      }, meant(group));
     }
     // word times by letters, at the pace it has been speaking
     function times(text) { let t = 40; return text.split(/\s+/).map((w) => { const s = t, e = s + rate * Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, "").length); t = e + (/[.!?…]$/.test(w) ? 6 * rate : /[,;:]$/.test(w) ? 3 * rate : 8); return { w, s, e }; }); }
