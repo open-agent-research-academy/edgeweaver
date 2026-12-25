@@ -45,7 +45,8 @@ that wrote one row could not take it back; a talk that is remembered is Alan's t
   `.env.local` the page uses `cedar`, the voice Alpha has on Telegram; without it, a stock voice.
   If a voice service runs out of credit or stops answering, the next one takes over by itself.
   Known on 24 December 2026: OpenAI closes the speech service behind `cedar` on 6 January 2027, and
-  ElevenLabs' stock voices expire on 31 December 2026, so Deepgram's is the one to count on.
+  the stock voices on the free ElevenLabs plan used here expire on 31 December 2026, so Deepgram's
+  is the one to count on.
 - Nothing said here confirms a lesson or a rite (GROWING-EDGEWEAVER.md, Track M+E).
 
 ## How it works
@@ -94,3 +95,6 @@ running app under `/dev/`, shows one moving; the arrow keys change the pose.
   the page on the device in front of you instead.
 - Speech recognition and the voice are cloud services billed by the minute; the minds use the Claude plan.
 - Alpha has no tools here. What needs checking or sending goes to text.
+- One word spoken over Alpha that repeats a word Alpha has just said is taken for an echo and does not
+  stop them. Esc, the Interrupt button or a second word does.
+- Talks of up to about an hour have been rehearsed; much longer ones have not.

@@ -390,17 +390,24 @@ export class Conversation {
     const question = text?.trim() || (this.turnOpen && this.live) || this.lastUser;
     if (!question) return this.send({ type: "error", error: `There is nothing to think about yet. Say something to ${this.being.speaker} first.` });
     this.touch();
+    const { He, him } = this.person, now = this.deep;
+    if (now?.state === "running" && now.about === question) { // it is thinking about just that: starting over would only lose what it has
+      this.send({ type: "deep", state: "start", question: now.question });
+      if (!this.reply) this.begin({ note: `[${He} pressed "think deeper". Your slower pass on ${quote(now.question)} is already on it, so nothing new was started. Tell ${him} so in a few words of your own, then keep ${him} company with something lighter.]` });
+      return;
+    }
     if (this.audible()) this.barge(`${this.person.he} asked you to go deeper`);
     else if (this.reply) this.drop(this.reply);
-    const had = this.deep?.state === "ready" ? `${this.deepNote("Keep it, and offer it when it fits.")}\n\n` : "";
+    const d = this.deep; // read only now: an answer cut off before its first word has just come back to it
+    const had = d?.state === "ready" ? `${this.deepNote("Keep it, and offer it when it fits.")}\n\n` : "";
+    const gone = d?.state === "running" ? ` It takes the place of your pass on ${quote(d.question, 200)}, which had not finished; ask for that one again with a tag later, if it still matters.` : "";
     this.think(question, "he asked");
-    const { He, him } = this.person;
-    this.begin({ note: had + `[${He} pressed "think deeper" about this: ${quote(question)} Your slower pass on it has started, so no tag is needed. Tell ${him} so in a few words of your own, then keep ${him} company with something lighter.]` });
+    this.begin({ note: had + `[${He} pressed "think deeper" about this: ${quote(question)} Your slower pass on it has started, so no tag is needed. Tell ${him} so in a few words of your own, then keep ${him} company with something lighter.${gone}]` });
   }
 
   async think(question, why) {
     if (this.deep?.state === "running") this.deep.run?.cancel();
-    const d = this.deep = { question, state: "running", quiets: 0, startedAt: Date.now() };
+    const d = this.deep = { question, about: why === "he asked" ? question : this.lastUser, state: "running", quiets: 0, startedAt: Date.now() }; // about: the words of his that led to it
     this.send({ type: "deep", state: "start", question }); this.log("deep-start", { question, why });
     try {
       const [a, b] = await within(Promise.all([this.brain.recall(question, 5).catch(() => ""), this.lastUser ? this.brain.recall(this.lastUser, 3).catch(() => "") : ""]), 1500, ["", ""]);
@@ -457,6 +464,7 @@ export class Conversation {
     if (this.turnOpen && this.live) { this.lines.push({ who: this.person.name, text: this.live }); this.log("user", { turn: this.turn, text: this.live, unfinished: true }); this.lastWords = this.live; this.spoken++; } // said just before the end, and still said
     if (this.audible()) this.barge("the conversation was ended while you were speaking");
     else if (this.reply) this.drop(this.reply);
+    if (this.deep?.state === "ready") this.cutNote = join2(this.cutNote, this.deepNote("The talk ended before you could say it. If it matters, your memory can keep it as something still to tell."));
     this.deep?.run?.cancel(); this.closed = true;
     this.setState("idle"); this.log("end", { why, turns: this.spoken });
     const saved = await this.remember().catch(() => this.remember()).catch((e) => ({ ok: false, note: e.message }));
