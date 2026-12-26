@@ -82,6 +82,7 @@ async function deliver(file, job) {
   if (job.unsure !== undefined) throw new Error(`it is not known whether message ${job.unsure + 1} arrived. Look in the group, then put its number in "sent" or leave it out, and remove "unsure"`);
   for (let i = job.sent.length; i < job.messages.length; i++) {
     job.unsure = i; store(file, job); // written before it goes, so that a program that stops here is not taken for one that never sent it
+    if (job.messages.length > 15 && i) await wait(3100); // Telegram takes about twenty a minute in a group
     let id;
     try {
       id = await sendOne(token, { chat_id: job.to.chat, text: job.messages[i], link_preview_options: { is_disabled: true }, ...(job.to.topic && { message_thread_id: job.to.topic }), ...(i && { disable_notification: true, reply_parameters: { message_id: job.sent[0], allow_sending_without_reply: true } }) });

@@ -111,13 +111,13 @@ async function warmUp() {
   const being = loadBeing({ being: WHO, crew: !REMEMBER, person, posts: PLACE, memory: brain.mode !== "off", lessons, voiceNote: voiceNote(), engines: models });
   const cwd = join(RUNTIME, "mind-cwd"); mkdirSync(cwd, { recursive: true });
   const mind = (file, m, thinking) => createMind({ model: m, effort: thinking ? "high" : "low", thinking, promptFile: file, cwd, onExit: (e) => { say(`${thinking ? "thinker" : "talker"} stopped`, e?.message || ""); if (!thinking && conv?.talker === next.talker) conv.newMind(); } }); // a new process has not heard the talk
-  const next = { being, voice: mouth.voice, at: Date.now(), talker: mind(being.talkerFile, models.talker, false), thinker: mind(being.thinkerFile, models.thinker, true) };
+  const next = { being, person, voice: mouth.voice, at: Date.now(), talker: mind(being.talkerFile, models.talker, false), thinker: mind(being.thinkerFile, models.thinker, true) };
   next.ready = Promise.all([next.talker.ready, next.thinker.ready]).then(() => { next.warm = true; say(`minds are warm (${((Date.now() - next.at) / 1000).toFixed(1)} s), soul ${being.soulHead || "none"}, ${Math.round(being.chars / 1000)}k characters of identity`); }, (e) => say("a mind did not start:", e.message));
   minds = next; old?.talker.close(); old?.thinker.close();
   return next;
 }
 let warming = flag("asleep") ? null : warmUp(); // --asleep: nobody is woken before a page is opened
-const freshMinds = () => { if (!conv && (minds ? Date.now() - minds.at > STALE_MS : !warming)) { if (minds) minds.at = Date.now(); warming = warmUp(); } return warming; };
+const freshMinds = () => { if (!conv && (minds ? Date.now() - minds.at > STALE_MS || minds.person !== person : !warming)) { if (minds) Object.assign(minds, { at: Date.now(), person }); warming = warmUp(); } return warming; };
 
 // ---- one page, one conversation ----
 let page = null, conv = null, ears = null, grace = null, starting = false, wish = false;
@@ -246,6 +246,7 @@ server.on("upgrade", (req, socket, head) => {
 function connected(ws) {
   if (page && page !== ws && page.readyState === 1) { page.send(JSON.stringify({ type: "error", error: "This conversation was opened in another window." })); page.close(4001, "opened elsewhere"); }
   page = ws; alone();
+  if (!conv && !starting) person = USUAL; // a name picked on a page that was then closed is not for whoever sits down next: a memory under the wrong name cannot be taken back
   freshMinds();
   hello();
   ws.on("message", (data, binary) => {
@@ -255,7 +256,7 @@ function connected(ws) {
     if (m.type === "start") start(m);
     else if (m.type === "who") {
       const who = !conv && !starting && pick(String(m.name), PEOPLE);
-      if (who && who.name !== person.name) { person = who.name === USUAL.name ? USUAL : who; warming = warmUp(); } // the being is told who it is before it is spoken to
+      if (who && who.name !== person.name) person = who.name === USUAL.name ? USUAL : who; // the minds are told when the talk starts (freshMinds)
       toPage({ type: "people", people: PEOPLE, who: person.name });
     }
     else if (m.type === "text") conv?.onText(String(m.text || "").slice(0, 4000));
