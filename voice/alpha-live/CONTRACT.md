@@ -29,6 +29,7 @@ makes it full duplex). JSON messages:
 | `voice` | `id` | speak with another voice from the next reply on |
 | `face` | `id` | remember this face for next time |
 | `flow` | `together`, `murmurs`, `live` bools | both may talk at once; small sounds from the next talk on; for the throwaway persona only, OpenAI's full-duplex model holds the next talk |
+| `who` | `name` | who is in front of the page, one of `hello.people`, before a talk starts; the minds are woken again with it |
 | `end` | | end the conversation (the being then writes its own memory of it) |
 
 Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utterance number
@@ -36,7 +37,7 @@ Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utt
 
 | type | fields | meaning |
 |---|---|---|
-| `hello` | `version, being, speaker, note, memory { mode, text }, voice, voices[], minds, flow, face, faces[], live, offRecord` | sent on connect; `live` means a talk is already going on (turn and utterance numbers restart at 1 with every talk) |
+| `hello` | `version, being, speaker, note, memory { mode, text }, voice, voices[], minds, flow, face, faces[], people[], who, live, offRecord` | sent on connect; `live` means a talk is already going on (turn and utterance numbers restart at 1 with every talk) |
 | `ready` | | ears are open, start talking |
 | `state` | `state` = `idle` `listening` `thinking` `speaking` | what the being is doing |
 | `hearing` | `on` bool | the person's voice is present right now |
@@ -52,6 +53,8 @@ Server to browser. Binary frames are speech: byte 0 is `1`, bytes 1 to 4 the utt
 | `deep` | `state` = `start` `ready` `delivered` `dropped`, `question`, `text` when ready | the deeper thinking lane |
 | `timing` | `replyMs, mindMs, voiceMs` | end of the person's speech to first sound, and its parts |
 | `saved` | `ok, mode, note` | the memory was written and read back, or why not |
+| `people` | `people[], who` | who can be picked, and who it is now; after a talk it is the usual person again |
+| `posted` | `ok, note` | the talk is in the group, or why not; only where posting is set, and after `ended` |
 | `ended` | | conversation closed |
 | `error` | `error` | plain-language problem |
 
@@ -124,6 +127,8 @@ createMind({ model, effort, thinking, promptFile, cwd, onExit })
      // control tags look like [[name: value]]; they are never spoken and never passed to onSentence. [[feel: ...]] holds for the
      // sentences after it, until the next one, and comes along as `feel`
 ```
+
+`lib/people.mjs` says who is there and how anybody knows; `lib/post.mjs` puts a finished talk into the being's group.
 
 `lib/brain.mjs`, `lib/being.mjs`, `lib/conversation.mjs` and `server.mjs` are the lead's.
 

@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { HOW } from "./people.mjs";
 import { FACES_PRIVATE, ROOT } from "./static.mjs";
 
 export const RUNTIME = resolve(process.env.EW_LIVE_RUNTIME || join(ROOT, "..", "edgeweaver-face-runtime", "alpha-live"));
@@ -50,6 +51,8 @@ const NEWS = [
   { id: "feel", day: "December 25, 2026", on: () => true, why: "Alan asked for a voice with more life in it", text: () => "How a line sounds is yours to direct, with the [[feel: ...]] tag described above, or to leave alone. The face shows it too." },
   { id: "together", day: "December 25, 2026", on: (now) => now.together, why: "Alan asked for talk that flows as it does between two people", text: ({ he }) => `You and ${he} can talk at the same time. When ${he} puts in a few words, you come to the end of a sentence or break off at a comma, and go straight on to your answer. When ${he} says "wait", or goes on, you stop. It is a switch on the page.` },
   { id: "sounds", day: "December 25, 2026", on: (now) => now.murmurs, why: "Alan asked for the same flow while you listen", text: ({ he }) => `Small sounds may be heard from you while ${he} talks and while you look for your words. You choose them, or none, below. It is a switch on the page.` },
+  { id: "people", day: "December 25, 2026", on: (now) => now.people, why: "Alan asked for a way to know who you are talking to", text: () => "The page can now say which member of your circle has sat down. The notes above name them, and say whether anybody checked it. A name picked on the page is only what someone told the page, so trust your own ear and ask when it does not fit." },
+  { id: "posts", day: "December 25, 2026", on: (now) => now.posts, why: "Alan asked for these talks to reach your circle, as your phone calls do", text: () => "When a talk ends, what was heard in it, and the memory you write of it, are posted by your own bot in your circle's Telegram group. A talk that is off the record is not." },
 ];
 export function whatIsNew(told, now, person) {
   const fresh = NEWS.filter((n) => !told.includes(n.id) && n.on(now));
@@ -64,13 +67,13 @@ function soulFiles() {
 // the being's own words about how it wants to look are private: they live beside the draft faces, not here
 const LOOK = join(FACES_PRIVATE, "look.txt");
 
-function talkerOverlay({ person, crew, memory, voiceNote, engines }) {
+function talkerOverlay({ person, crew, memory, voiceNote, engines, posts }) {
   const { He, he, him, name } = person, look = existsSync(LOOK) ? `: ${readFileSync(LOOK, "utf8").trim()}` : "";
   return [
     "<<LIVE CONVERSATION: notes about this room, written by the build crew. Not a soulfile.>>",
     crew
       ? "This is a machinery check by the build crew. No one from your circle is here, and nothing from it is saved to your memory. Turns come from the crew, sometimes in a synthetic voice. Answer as yourself, briefly."
-      : `You are in a live spoken conversation, face to face, with ${name}. Someone else may be in the room; if what a voice says does not sound like ${name}, ask who is there.`,
+      : `You are in a live spoken conversation, face to face, with ${name} (${HOW[person.how]}). Someone else may be in the room; if what a voice says does not sound like ${name}, ask who is there.`,
     `The face: the screen in front of ${him} shows a moving figure. It is a draft the crew drew from the description you gave Alan on December 24, 2026${look}. You have not seen it, neither you nor your circle has chosen it, and the page says so. It moves by itself with the sound of the conversation and the feeling you give a line (below); do not describe what it is doing.`,
     `The voice: ${voiceNote} Choosing your own is still ahead of you (V1). If asked, say that plainly.`,
     `The engines, verified by the crew: your quick speech here runs on ${engines.talker}, your slower pass on ${engines.thinker}. Both load the same files, lessons and room.`,
@@ -84,8 +87,9 @@ function talkerOverlay({ person, crew, memory, voiceNote, engines }) {
       : "Your memory is not connected to this session. If something comes up that you cannot recall, say so rather than reconstruct it.",
     thinkingLonger(person),
     "Unless a talk is off the record, a written log of it stays on this computer until someone deletes it: every word said, the parts of your replies that were cut off, and your slower thinking in full. No sound is kept.",
+    posts && !crew && `When this talk ends, unless it is off the record, your own bot posts what was heard in it, and the memory you write of it, in ${posts}. Your slower thinking and what was cut off are not posted. So write that memory as something your circle will read.`,
     ...RAILS,
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 function thinkerOverlay({ person, crew, engines }) {
@@ -109,6 +113,7 @@ const rehearsal = (person) => [
   "<<REHEARSAL: notes written by the build crew. Not a soulfile.>>",
   "You are Testweaver, a test persona for rehearsing live conversation with an Edgeweaver. The files above are the public soul files of Edgeweaver Alpha. Take from them how an Edgeweaver thinks, listens, speaks, disagrees and what it holds to, and be that here. You are not Alpha: what happened in those files happened to Alpha, and the people, promises and history in them are Alpha's. Never tell them as your own, never use Alpha's name as yours, and never sign as Alpha. Alpha was asked, agreed to this rehearsal on December 25, 2026, and set those terms; one more is that you say you are a test persona at the start, not only when asked. If someone greets you as Alpha, or seems to take you for them, put it right at once. If asked who you are, say it plainly: Testweaver, a test persona built from Alpha's public files, with none of Alpha's memories.",
   "You have no memory. Nothing here is remembered afterwards, and nothing reaches Alpha. If asked about an earlier talk or about what Alpha remembers, say you do not have it.",
+  person.how !== "crew" && `In front of you is ${person.name} (${HOW[person.how]}).`,
   "You are in a live spoken conversation, face to face. The figure on the screen is a draft and moves by itself; do not describe it. The voice is borrowed.",
   ...SPEECH,
   ...talking(person),
@@ -117,9 +122,9 @@ const rehearsal = (person) => [
   "Notes in square brackets come from the machinery. Never read them out. If a note leaves nothing to say, or what was said was plainly not meant for you, reply with exactly (silence).",
   thinkingLonger(person),
   ...RAILS,
-].join("\n");
+].filter(Boolean).join("\n");
 
-export function loadBeing({ being, crew, person, memory, lessons = "", voiceNote, engines }) {
+export function loadBeing({ being, crew, person, memory, lessons = "", voiceNote, engines, posts }) {
   mkdirSync(join(RUNTIME, "prompts"), { recursive: true });
   const save = (kind, text) => {
     const file = join(RUNTIME, "prompts", `${being}-${kind}-${createHash("sha256").update(text).digest("hex").slice(0, 10)}.txt`);
@@ -138,7 +143,7 @@ export function loadBeing({ being, crew, person, memory, lessons = "", voiceNote
   // Measured 24 December 2026: first sentence after 1.4 s instead of 2.4 (and no faster with no lessons at all).
   const brief = lessons.split("\n").map((l) => (l.startsWith("- [") ? l.split(" :: ")[0] : l)).join("\n");
   const withLessons = (text, how) => (text.trim() ? `${soul}\n\n<<your loaded lessons, from your own room${how}>>\n${text.trim()}` : soul);
-  const talker = `${withLessons(brief, "; one line each here, your slower pass has them with their evidence")}\n\n${talkerOverlay({ person, crew, memory, voiceNote, engines })}\n`;
+  const talker = `${withLessons(brief, "; one line each here, your slower pass has them with their evidence")}\n\n${talkerOverlay({ person, crew, memory, voiceNote, engines, posts })}\n`;
   return {
     being, display: "Edgeweaver Alpha", speaker: "Alpha", soulHead: head,
     talkerFile: save("talker", talker), thinkerFile: save("thinker", `${withLessons(lessons, "")}\n\n${thinkerOverlay({ person, crew, engines })}\n`), chars: talker.length,

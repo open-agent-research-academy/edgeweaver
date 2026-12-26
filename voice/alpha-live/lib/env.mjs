@@ -18,5 +18,5 @@ export function loadEnv() {
   return env;
 }
 
-// a being's own room lives in its avatar folder's env file; only brain.mjs asks for this
+// a being's own room lives in its avatar folder's env file; brain.mjs asks for its room, post.mjs for its bot and group, the server for the names of its circle
 export const loadBeingEnv = (being) => read(join(ROOT, "avatars", being, ".env.local"));

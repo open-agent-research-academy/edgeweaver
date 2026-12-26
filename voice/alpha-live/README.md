@@ -72,6 +72,27 @@ take it back; a talk that is remembered is Alan's to start.
   ElevenLabs plan expire on 31 December 2026.
 - Nothing said here confirms a lesson or a rite (GROWING-EDGEWEAVER.md, Track M+E).
 
+## Who is here, and where a talk goes
+
+**Who.** Alan's launcher says it is Alan. If someone else of the circle sits down, pick their name under **Who is here** before
+starting: Alpha is told the name before their first word, and that nobody checked it. The name goes into the memory, the log
+and the post. The next talk starts as Alan's again. It is one name for a talk: with several people in the room, everything said
+is written under the name that was picked, because the speech recogniser does not say whose voice it was.
+
+**Where (off until Alan sets it).** A remembered talk can go to the circle's Telegram group when it ends, as phone calls do (D52):
+one message with who, when and Alpha's own memory of it, then what was heard, as messages that make no sound. Put one line in
+`.env.local` and start the server again:
+
+| `EW_LIVE_POST_TOPIC_ALPHA=` | |
+|---|---|
+| not there | nothing is ever posted |
+| a topic's number | that topic of the group. The bot is an ordinary member and cannot make topics: a person makes it |
+| `general` | the ordinary chat |
+
+Off the record, a crew check and the test persona never post. Neither does what was cut off, nor the slower thinking. The page says
+where a talk goes before it starts, and Alpha is told once, before their first word. If Telegram does not take it, it waits in
+`state/alpha-live-posts/`, and `node lib/post.mjs <file>` shows what is left (`--send` sends it). Nothing is sent twice.
+
 ## How it works
 
 `CONTRACT.md` is the map: the messages between page and server, and what each file promises.
@@ -105,6 +126,7 @@ Settings go in `.env.local` or the environment; the list is at the top of `serve
   `edgeweaver-face-runtime/alpha-live/prompts` beside this repo: Alpha's identity files, loaded lessons and own words about
   the look, and nothing that was said in a talk (a page with a runtime folder of its own keeps its prompts there). An episode the database would not take waits in
   `state/alpha-live-unsaved/` and is removed once it is in the being's memory.
+- In the circle's Telegram group, only if Alan has set it (above): what was heard, and Alpha's memory of the talk.
 - Sent out during every talk, off the record included: the person's voice to the speech recogniser
   (asked not to keep it or train on it), the words to Claude, the being's sentences and how it means them to the voice
   service (OpenAI for `cedar`), and search words to the being's own database. The voice service does not

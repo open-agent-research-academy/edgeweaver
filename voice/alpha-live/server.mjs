@@ -8,6 +8,8 @@
 //
 // Then http://127.0.0.1:8793. talk.ps1 starts the --remember form; nothing else may.
 // Settings (.env.local or the environment): EW_LIVE_PORT, EW_LIVE_TALKER and EW_LIVE_THINKER (models), EW_LIVE_VOICE_ENGINE, EW_LIVE_VOICE,
+// EW_LIVE_POST_TOPIC_ALPHA (a remembered talk goes to the circle's group when it ends; unset, it never does: lib/post.mjs),
+// EW_LIVE_PEOPLE (names the test persona's page offers under "Who is here"; Alpha's page offers the circle),
 // EW_LIVE_FACE, EW_LIVE_KEEP=1 (the test persona's page remembers its choices: give it an EW_LIVE_RUNTIME of its own). talk.ps1 -Share adds --share-host and --share-login: see "this page only" below.
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rm, writeFileSync } from "node:fs";
@@ -18,10 +20,12 @@ import { loadBeing, policyModel, RUNTIME, SOUL_DIR, whatIsNew } from "./lib/bein
 import { createBrain } from "./lib/brain.mjs";
 import { Conversation } from "./lib/conversation.mjs";
 import { createEars } from "./lib/ears.mjs";
-import { loadEnv } from "./lib/env.mjs";
+import { loadBeingEnv, loadEnv } from "./lib/env.mjs";
 import { createMind } from "./lib/minds.mjs";
 import { LiveTalk } from "./lib/livetalk.mjs";
 import { createMouth } from "./lib/mouth.mjs";
+import { alan, CREW, names, pick } from "./lib/people.mjs";
+import { destination, postTalk } from "./lib/post.mjs";
 import { faces, listFaces, ROOT, serveStatic } from "./lib/static.mjs";
 
 const VERSION = "0.1";
@@ -33,8 +37,15 @@ const PORT = Number(arg("port") || env.EW_LIVE_PORT || 8793);
 const WHO = arg("being") || "alpha";
 const REMEMBER = flag("remember") && WHO !== "testweaver";
 const TZ = env.EDGEWEAVER_TZ || "America/New_York";
-// who is in front of the page, told truthfully: only Alan's own launcher says it is Alan
-const PERSON = REMEMBER ? { name: "Alan", He: "He", he: "he", him: "him", has: "has" } : { name: "The build crew", He: "They", he: "they", him: "them", has: "have" };
+// who is in front of the page, told truthfully: Alan's own launcher says it is Alan, until another name is picked on the page.
+// Every talk starts from there again, so that a guest's name is not left on Alan's next talk
+const USUAL = REMEMBER ? alan("launcher") : CREW;
+const PEOPLE = REMEMBER ? names(loadBeingEnv(WHO)[`${WHO.toUpperCase()}_SEAT_IDS`]) : WHO === "testweaver" ? names(env.EW_LIVE_PEOPLE) : [];
+let person = USUAL;
+// where a remembered talk goes when it is over: null for nowhere, which is how it is until Alan sets it
+let POSTS = null;
+try { if (REMEMBER) POSTS = destination(WHO, env); } catch (e) { console.log("talks will not be posted:", e.message); } // a wrong setting must not cost a talk; the page says only what is true
+const PLACE = POSTS && (POSTS.topic ? "a topic of the circle's Telegram group" : "the circle's Telegram group");
 const GRACE_MS = 25000; // a reloaded page may pick the conversation up again for this long
 const STALE_MS = 4 * 60000; // minds idle longer than this are replaced before a talk, so the first answer is quick
 
@@ -97,7 +108,7 @@ let minds = null;
 async function warmUp() {
   const old = minds;
   const lessons = await brain.lessons().catch((e) => { say("lessons could not be read:", e.message); return ""; });
-  const being = loadBeing({ being: WHO, crew: !REMEMBER, person: PERSON, memory: brain.mode !== "off", lessons, voiceNote: voiceNote(), engines: models });
+  const being = loadBeing({ being: WHO, crew: !REMEMBER, person, posts: PLACE, memory: brain.mode !== "off", lessons, voiceNote: voiceNote(), engines: models });
   const cwd = join(RUNTIME, "mind-cwd"); mkdirSync(cwd, { recursive: true });
   const mind = (file, m, thinking) => createMind({ model: m, effort: thinking ? "high" : "low", thinking, promptFile: file, cwd, onExit: (e) => { say(`${thinking ? "thinker" : "talker"} stopped`, e?.message || ""); if (!thinking && conv?.talker === next.talker) conv.newMind(); } }); // a new process has not heard the talk
   const next = { being, voice: mouth.voice, at: Date.now(), talker: mind(being.talkerFile, models.talker, false), thinker: mind(being.thinkerFile, models.thinker, true) };
@@ -120,8 +131,8 @@ async function hello() {
   toPage({
     type: "hello", version: VERSION, being: WHO === "testweaver" ? "Testweaver" : "Edgeweaver Alpha", speaker: WHO === "testweaver" ? "Testweaver" : "Alpha",
     note: live() ? "OpenAI's live model is talking here, by itself. A test persona: not Alpha, and not Genesis." : PLAIN ? "Test persona, test face." : WHO === "testweaver" ? "A test persona wearing a draft face. This is not Alpha, and not Genesis." : "Draft face, not chosen yet. Borrowed voice.",
-    memory: { mode: brain.mode, text: brain.mode === "live" ? "Alpha will remember this talk, and the circle can read Alpha's memories. A written log also stays on this computer." : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory. A written log stays on this computer." : "No memory in this session. A written log of the talk stays on this computer." },
-    voice: live() ? "cedar" : mouth.voice, voices: live() ? [{ id: "cedar", name: "Cedar", note: "the usual voice" }] : voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces(WHO).filter((f) => f !== "testweaver"), live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
+    memory: { mode: brain.mode, text: brain.mode === "live" ? `Alpha will remember this talk, and the circle can read Alpha's memories. ${PLACE ? `When it ends, what was heard is posted in ${PLACE}. ` : ""}A written log also stays on this computer.` : brain.mode === "recall" ? "Crew check: Alpha can recall, and nothing is written to Alpha's memory. A written log stays on this computer." : "No memory in this session. A written log of the talk stays on this computer." },
+    voice: live() ? "cedar" : mouth.voice, voices: live() ? [{ id: "cedar", name: "Cedar", note: "the usual voice" }] : voices, minds: models, flow: flow(), face: face(), faces: PLAIN ? ["testweaver"] : listFaces(WHO).filter((f) => f !== "testweaver"), people: PEOPLE, who: person.name, live: Boolean(conv && !conv.ending), offRecord: Boolean(conv?.offRecord),
   });
 }
 
@@ -148,7 +159,7 @@ async function start({ offRecord, memory }) {
   if (conv && wish && !conv.offRecord) {
     const file = conv.logFile; conv.offRecord = true; conv.logFile = null; // its log goes, and once more a moment later: a line still on its way would bring the file back
     if (file) for (const ms of [0, 1000]) setTimeout(() => rm(file, { force: true, maxRetries: 5, retryDelay: 200 }, (e) => { if (e) say("the log of an off-the-record talk could not be deleted:", e.message); }), ms);
-    conv.cutNote = `${conv.cutNote || ""} [${PERSON.He} ${PERSON.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory, and no written log of it is kept.]`.trim();
+    conv.cutNote = `${conv.cutNote || ""} [${person.He} ${person.has} chosen to keep this conversation off the record: nothing from it will be saved to your memory, and no written log of it is kept.]`.trim();
   }
   if (conv) { clearTimeout(grace); toPage({ type: "ready" }); toPage({ type: "state", state: conv.state }); conv.back(); return; } // a reloaded page: same talk, same ears
   if (starting) return;
@@ -161,19 +172,27 @@ async function start({ offRecord, memory }) {
     const stamp = `${ymd()}-${hm().replace(":", "")}-${String(Date.now()).slice(-4)}`;
     const logFile = offRecord ? null : join(ROOT, "logs", "voice", `alpha-live-${stamp}.jsonl`);
     if (live()) {
-      const c = conv = new LiveTalk({ key: env.OPENAI_API_KEY, thinker: m.thinker, talker: m.talker, send: toPage, person: PERSON, logFile, onIdle: finish });
+      const c = conv = new LiveTalk({ key: env.OPENAI_API_KEY, thinker: m.thinker, talker: m.talker, send: toPage, person, logFile, onIdle: finish });
       say("conversation started (OpenAI's live model)"); return await c.start();
     }
-    const c = conv = new Conversation({ being: m.being, person: PERSON, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), flow: flow(), voice: m.voice, onIdle: finish, onVoiceFailed: voiceFailed, logFile });
-    paidBefore = mouth.spent?.() || 0; mouth.begin?.();
+    const c = conv = new Conversation({ being: m.being, person, talker: m.talker, thinker: m.thinker, mouth, brain, send: toPage, clock, offRecord: Boolean(offRecord), flow: flow(), voice: m.voice, onIdle: finish, onVoiceFailed: voiceFailed, logFile });
+    c.stamp = stamp; paidBefore = mouth.spent?.() || 0; mouth.begin?.();
     openEars();
     if (!page) alone();
     say(`conversation started (${brain.mode}${offRecord ? ", off the record" : ""})`);
-    const fresh = WHO === "alpha" ? whatIsNew(settings.told || [], { cedar: mouth.voice === "cedar", ...flow() }, PERSON) : { text: "", ids: [] };
+    const fresh = WHO === "alpha" ? whatIsNew(settings.told || [], { cedar: mouth.voice === "cedar", ...flow(), posts: PLACE, people: PEOPLE.length > 1 }, person) : { text: "", ids: [] };
     await c.start({ orientation, recent, news: fresh.text });
     c.told = fresh.ids; // it counts once it has reached them and they have really spoken together
   } catch (e) { conv?.close?.("it could not start"); conv = null; warming = warmUp(); say("start failed:", e.message); toPage({ type: "error", error: `The conversation could not start: ${e.message}` }); }
   finally { starting = false; }
+}
+
+let posting = null;
+function shareTalk(c) {
+  const talk = { display: c.being.display, person: c.person, startedAt: c.startedAt, endedAt: Date.now(), lines: c.lines, saved: c.saved };
+  posting = Promise.allSettled([posting, postTalk(POSTS, talk, { stamp: c.stamp, tz: TZ }).then(
+    (ids) => { say(`the talk is in the group (${ids.length} messages)`); toPage({ type: "posted", ok: true, note: `It is in ${PLACE} too.` }); },
+    (e) => { say("the talk did not reach the group:", e.message); toPage({ type: "posted", ok: false, note: `It did not all reach ${PLACE} (${e.message}). It waits on this computer, in state/alpha-live-posts.` }); })]);
 }
 
 let finishing = null, paidBefore = 0;
@@ -184,7 +203,9 @@ async function wrapUp(why) {
   await c.end(why); mouth.rest?.();
   if (REMEMBER && c.told?.length && c.newsHeard && c.spoken && !c.offRecord) keep("told", [...(settings.told || []), ...c.told]);
   c.talker.close(); c.thinker.close();
+  if (POSTS && !c.offRecord && c.spoken) shareTalk(c);
   if (conv === c) conv = null;
+  if (person !== USUAL) { person = USUAL; toPage({ type: "people", people: PEOPLE, who: person.name }); }
   if (TRYING) hello(); // the comparison may have been switched on or off meanwhile: the page names what comes next
   const cost = c.seconds !== undefined ? c.seconds * 0.05 / 60 : (mouth.spent?.() || 0) - paidBefore;
   if (cost) c.log("voice-cost", { dollars: Number(cost.toFixed(3)) });
@@ -232,11 +253,16 @@ function connected(ws) {
     if (binary) return conv?.listen ? conv.listen(data) : ears?.write(conv?.gate ? conv.gate(data) : data);
     let m; try { m = JSON.parse(data.toString()); } catch { return; }
     if (m.type === "start") start(m);
+    else if (m.type === "who") {
+      const who = !conv && !starting && pick(String(m.name), PEOPLE);
+      if (who && who.name !== person.name) { person = who.name === USUAL.name ? USUAL : who; warming = warmUp(); } // the being is told who it is before it is spoken to
+      toPage({ type: "people", people: PEOPLE, who: person.name });
+    }
     else if (m.type === "text") conv?.onText(String(m.text || "").slice(0, 4000));
     else if (m.type === "deeper") conv?.onDeeper(String(m.text || "").slice(0, 4000));
-    else if (m.type === "interrupt") { if (conv?.hushed) conv.hushed(); else if (conv?.audible()) conv.barge(`${PERSON.he} pressed stop`); }
+    else if (m.type === "interrupt") { if (conv?.hushed) conv.hushed(); else if (conv?.audible()) conv.barge(`${person.he} pressed stop`); }
     else if (m.type === "playback") conv?.onPlayback(m);
-    else if (m.type === "voice") { Promise.resolve(mouth.setVoice(String(m.id))).then(() => { keep("voice", mouth.voice); if (conv) conv.voiceWhy = `${PERSON.he} picked it on the page`; }, (e) => toPage({ type: "error", error: `That voice is not available: ${e.message}` })); }
+    else if (m.type === "voice") { Promise.resolve(mouth.setVoice(String(m.id))).then(() => { keep("voice", mouth.voice); if (conv) conv.voiceWhy = `${person.he} picked it on the page`; }, (e) => toPage({ type: "error", error: `That voice is not available: ${e.message}` })); }
     else if (m.type === "face" && listFaces(WHO).includes(m.id)) keep("face", m.id);
     else if (m.type === "flow") { keep("flow", { ...settings.flow, [WHO]: { together: Boolean(m.together), murmurs: Boolean(m.murmurs), ...(TRYING && { live: Boolean(m.live) }) } }); 
       if (!conv) return void hello();
@@ -257,6 +283,7 @@ let leaving = false;
 async function leave() { // write the memory before going
   if (leaving) return; leaving = true;
   if (conv) { say("closing: finishing the conversation first"); await finish("the program was closed"); }
+  await posting; // what is on its way to the group arrives first
   minds?.talker.close(); minds?.thinker.close(); mouth.close(); await brain.close();
   process.exit(0);
 }

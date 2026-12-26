@@ -82,7 +82,7 @@ const on = {
     being = { name: m.speaker || m.being || "It", memory: m.memory && typeof m.memory === "object" ? m.memory : { mode: m.memory ? "live" : "off", text: typeof m.memory === "string" ? m.memory : "" } };
     document.title = $("name").textContent = m.being || being.name;
     $("note").dataset.said = m.note || ""; showNote();
-    fill($("voice"), m.voices, m.voice); fill($("face"), m.faces, m.face); listMicrophones();
+    on.people(m); fill($("voice"), m.voices, m.voice); fill($("face"), m.faces, m.face); listMicrophones();
     for (const k of FLOW) { $(k).checked = Boolean(m.flow?.[k]); $(k).parentElement.hidden = m.flow?.[k] === undefined; }
     if (face?.id !== m.face) showFace(m.face || "testweaver");
     latest = dead = 0; utts.clear();
@@ -96,7 +96,7 @@ const on = {
     else if (phase === "ending") { go("door"); notice("The connection dropped while the talk was being closed, so this page can't tell whether it was saved."); }
     // a reloaded page finds its talk still open for a while
     if (phase === "door") { $("start").textContent = m.live ? "Carry on talking" : "Start talking"; if (m.live) $("off").checked = Boolean(m.offRecord); }
-    $("off-choice").hidden = being.memory.mode !== "live" || (m.live && phase === "door");
+    $("off-choice").hidden = being.memory.mode !== "live" || (m.live && phase === "door"); $("who").disabled = Boolean(m.live);
     showMemory();
   },
   ready() { over("ready"); if (phase === "opening") go("talking"); },
@@ -130,6 +130,8 @@ const on = {
     outcome = m.ok ? { text: `Saved. ${being.name} will remember this conversation.`, good: true }
       : { text: /nothing|^written, but/i.test(note) ? note : `${m.kept ? "Not confirmed" : "Not saved"}. ${note || "The server gave no reason."}`, good: m.mode !== "live" || /^nothing/i.test(note) }; // only a memory that was meant to be kept can go wrong
   },
+  people(m) { fill($("who"), m.people?.includes(m.who) || !m.people?.length ? m.people : [m.who, ...m.people], m.who); $("who").disabled = false; },
+  posted(m) { if (phase === "door") notice(`${$("notice").hidden ? "" : $("notice-text").textContent} ${m.note}`.trim(), { good: m.ok }); },
   ended() {
     if (phase === "opening") { if (outcome) notice(outcome.text, { good: outcome.good }); outcome = null; return; } // the talk before this one; the new one is on its way
     stopListening(); hush(); $("start").textContent = "Start talking";
@@ -443,7 +445,7 @@ function finish() { send({ type: "end" }); hush(); stopListening(); showTyping(f
 
 // ---- what will be remembered ----
 function showMemory() {
-  const off = offRecord() && being.memory.mode === "live", text = off ? `Off the record. ${being.name} will not remember this talk, and no log of it is kept.` : being.memory.text;
+  const off = offRecord() && being.memory.mode === "live", text = off ? `Off the record. ${being.name} will not remember this talk, no log of it is kept, and nothing of it is posted.` : being.memory.text;
   $("memory").textContent = $("keeps").textContent = text;
 }
 
@@ -486,6 +488,7 @@ $("deeper").onclick = () => sendTyped("deeper");
 $("typing").onsubmit = (e) => { e.preventDefault(); sendTyped("text"); $("typed").focus(); };
 $("typed").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("typing").requestSubmit(); } };
 $("off").onchange = showMemory;
+$("who").onchange = (e) => send({ type: "who", name: e.target.value });
 $("captions").onclick = () => { const off = document.body.classList.toggle("no-captions"); $("captions").textContent = off ? "Show captions" : "Hide captions"; };
 $("show-transcript").onclick = () => showTranscript($("transcript").hidden);
 $("voice").onchange = (e) => { patience = 700; send({ type: "voice", id: e.target.value }); };

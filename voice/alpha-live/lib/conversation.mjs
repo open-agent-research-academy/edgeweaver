@@ -117,7 +117,7 @@ export class Conversation {
   async start({ orientation = "", recent = "", news = "" } = {}) {
     const p = this.person; Object.assign(this, { orientation, recent, news });
     this.timer = setInterval(() => this.tick(), 250);
-    this.log("start", { being: this.being.display, soul: this.being.soulHead, memory: this.offRecord ? "off the record" : this.brain.mode });
+    this.log("start", { being: this.being.display, soul: this.being.soulHead, memory: this.offRecord ? "off the record" : this.brain.mode, person: this.person.name, how: this.person.how });
     this.startedAt = this.stampAt = Date.now();
     const note = [
       `[The conversation is opening. ${p.He} ${p.has} just sat down across from you and can see and hear you.`,
@@ -750,7 +750,7 @@ export class Conversation {
     this.deep?.run?.cancel(); this.closed = true;
     this.setState("idle"); this.log("end", { why, turns: this.spoken, ...(this.said && { spokenLines: this.said.lines, notWordForWord: this.said.off }) });
     const saved = await this.remember().catch(() => this.remember()).catch((e) => ({ ok: false, note: e.message }));
-    this.send({ type: "saved", mode: this.offRecord ? "off" : this.brain.mode, ...saved });
+    this.saved = saved; this.send({ type: "saved", mode: this.offRecord ? "off" : this.brain.mode, ...saved });
     this.log("saved", saved);
   }
 
