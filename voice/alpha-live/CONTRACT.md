@@ -25,7 +25,7 @@ makes it full duplex). JSON messages:
 | `text` | `text` | a typed turn, same path as speech |
 | `deeper` | `text` optional | think deeper about the last thing (or about `text`) |
 | `interrupt` | | stop speaking now (button or Esc) |
-| `playback` | `utt`, `playedMs`, `done`, `words` | what has actually left the speaker; sent every 250 ms while playing and once with `done: true`. `words`: how many words of that utterance had begun, when the page could find them in the sound |
+| `playback` | `utt`, `playedMs`, `done`, `words`, `waiting` | what has actually left the speaker; sent every 250 ms while playing and once with `done: true`. `words`: how many words of that utterance had begun, when the page could find them in the sound. `waiting: true`: nothing of it has been heard yet, but it will be; a page that has to film the face first says so every 250 ms |
 | `voice` | `id` | speak with another voice from the next reply on |
 | `face` | `id` | remember this face for next time |
 | `flow` | `together`, `murmurs`, `live` bools | both may talk at once; small sounds from the next talk on; for the throwaway persona only, OpenAI's full-duplex model holds the next talk |

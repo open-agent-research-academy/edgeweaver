@@ -618,10 +618,11 @@ export class Conversation {
     return !l.n || same(r.sentences.join(" ").split(/\s+/)[l.n - 1], r.words[l.n - 1].w) ? l : null;
   }
 
-  onPlayback({ utt, playedMs, done, words }) {
+  onPlayback({ utt, playedMs, done, words, waiting }) {
     const r = this.reply; if (!r || r.utt !== utt) return;
-    r.played = Number(playedMs) || 0; r.playedAt = Date.now(); this.touch(); if (Number.isInteger(words)) r.lit = { n: words, ms: r.played, end: Boolean(done) };
-    if (done && r.voiceDone) this.finished(r);
+    if (waiting) { this.touch(); if (r.voiceDone) this.watchEnd(r); return; } // a page that films the face first: nothing has been heard yet, and it will come
+    const before = r.played; r.played = Number(playedMs) || 0; r.playedAt = Date.now(); this.touch(); if (Number.isInteger(words)) r.lit = { n: words, ms: r.played, end: Boolean(done) };
+    if (done && r.voiceDone) this.finished(r); else if (r.voiceDone && r.played > before) this.watchEnd(r); // as long as it is moving: its rests may be longer than the voice made them
   }
 
   watchEnd(r) { // if the page never reports the end, the clock does
